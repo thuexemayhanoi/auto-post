@@ -29,6 +29,8 @@ namespace {
 	function home_url( $path = '' ) {
 		return rtrim( QA_Env::$config['site'], '/' ) . ( '' === $path ? '' : '/' . ltrim( $path, '/' ) );
 	}
+	/** Link chuyên mục của bài, lấy từ `category_links` trong file bài. */
+	function get_category_link( $id ) { return QA_Env::$config['category_links'][ (string) $id ] ?? ''; }
 	function apply_filters( $hook, $value ) { return $value; }
 	function has_filter() { return false; }
 	function do_action() {}

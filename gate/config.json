@@ -4,9 +4,7 @@
     "mode": "strict",
     "threshold": 85,
     "expected_language": "vi",
-    "hub_urls": [
-      "https://thuexemaynguyentu.com/bo-suu-tap/bang-gia/"
-    ]
+    "hub_urls": []
   },
   "business": {
     "brand": "Cho Thuê Xe Máy Nguyễn Tú",

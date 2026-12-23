@@ -53,6 +53,7 @@ try {
 	\QA_Env::$config['business'] = Business::sanitize( \QA_Env::$config['business'] );
 
 	$data    = read_json( $article );
+	\QA_Env::$config['category_links'] = (array) ( $data['category_links'] ?? array() );
 	$subject = Subject::from_array( array( 'post_id' => 0, 'status' => 'publish' ) + $data );
 	// Thiếu slug thì xét slug sinh từ tiêu đề.
 	\QA_Env::$slug = is_string( $data['slug'] ?? '' ) && '' !== ( $data['slug'] ?? '' ) ? $data['slug'] : $subject->slug;

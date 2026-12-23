@@ -130,8 +130,7 @@ class GateTest(unittest.TestCase):
         self.assertEqual(r["hash"], "66ee89b2c79c987ca7c691d95a7a17b0c22458bc99c35a38e320dd5f7fe76e01")
         self.assertEqual({i["code"] for i in r["critical"]},
                          {"WORD_COUNT_OUT_OF_RANGE", "PARA_MULTI_LINK", "BUSINESS_PHONE_WRONG", "BUSINESS_PRICE_WRONG"})
-        # Site chấm 34; ở đây 35 vì repo đã khai báo trang Hub còn site thì chưa.
-        self.assertEqual(r["partial"], {"earned": 35, "max": 44})
+        self.assertEqual(r["partial"], {"earned": 34, "max": 44})
 
 
 if __name__ == "__main__":

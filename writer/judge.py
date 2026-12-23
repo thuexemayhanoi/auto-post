@@ -1,0 +1,88 @@
+"""Chấm 56 điểm phần AI của cổng.
+
+Model chấm phần đọc hiểu; code đặt trần cho những gì đếm được, vì model hay chấm nương tay.
+"""
+import json
+import re
+
+from writer.article import arr, obj, STR, words
+from writer.site import fold
+
+MAX = {"title": 4, "meta": 4, "search_intent": 10, "content_quality": 10, "uniqueness": 4,
+       "semantic": 5, "internal_links": 3, "eeat": 10, "aeo_geo": 3, "cta": 3}
+CODES = ["FABRICATED_LEGAL", "COPIED_CONTENT", "WRONG_LANGUAGE"]
+SYSTEM = """Bạn là người duyệt bài khó tính của một website tiếng Việt. Bạn đọc hết bài rồi mới chấm. Phần lớn bài chỉ đáng điểm trung bình; điểm cao phải có bằng chứng trong bài.
+THANG ĐIỂM (10 điểm; tiêu chí khác quy theo tỉ lệ)
+- 9–10: hiếm gặp, người trong nghề cũng học được điều mới.
+- 7–8: hữu ích, cụ thể, chỉ còn lỗi nhỏ.
+- 5–6: đúng nhưng chung chung, ai cũng viết được, có đoạn lặp ý hoặc câu cụt.
+- 3–4: lan man, thiếu ý chính, nhiều câu sáo.
+- 0–2: sai chủ đề, bịa hoặc vô nghĩa."""
+
+
+def plain(content):
+    text = re.sub(r"<h2[^>]*>(.*?)</h2>", r"\n\n## \1\n", content, flags=re.S)
+    text = re.sub(r"<h3[^>]*>(.*?)</h3>", r"\n### \1\n", text, flags=re.S)
+    text = re.sub(r"<li[^>]*>", "\n- ", text)
+    text = re.sub(r"</(?:p|tr|ul|ol|table)>", "\n", text)
+    text = re.sub(r'<a href="([^"]+)"[^>]*>(.*?)</a>', r"\2 (link)", text, flags=re.S)
+    return re.sub(r"\n{3,}", "\n\n", re.sub(r"<[^>]+>", " ", text)).strip()
+
+
+def caps(article):
+    """Trần điểm theo thứ đếm được trong bài."""
+    c = article["content"]
+    paras = [re.sub(r"<[^>]+>", "", p) for p in re.findall(r"<p[^>]*>(.*?)</p>", c, re.S)]
+    links = len(re.findall(r'<a [^>]*href="(?:https://thuexemaynguyentu\.com)?/(?!/)', c))
+    outside = [u for u in re.findall(r'href="(https?://[^"]+)"', c) if "thuexemaynguyentu.com" not in u and "zalo.me" not in u]
+    contact = bool(re.search(r'href="(?:tel:|https://zalo\.me)', c))
+    sentences = [s for p in paras for s in re.split(r"(?<=[.!?])\s+", p) if s]
+    stubby = sum(len(s.split()) <= 5 for s in sentences) / max(1, len(sentences))
+    first = words(paras[0]) if paras else 0
+    top = dict(MAX)
+    top["cta"] = 2.5 if contact else 0.5
+    top["internal_links"] = 3 if links >= 3 else 2.5 if links == 2 else 1.5 if links else 0
+    top["eeat"] = 8 if outside else 6.5
+    top["content_quality"] = 6 if stubby > 0.35 else 7.5 if stubby > 0.2 else 9
+    top["aeo_geo"] = 3 if 25 <= first <= 90 and "thường gặp" in c else 1.5
+    if fold(article["focus_keyword"]) not in fold(article["seo_title"]):
+        top["title"] = 2.5
+    if not 135 <= len(article["meta_description"]) <= 160:
+        top["meta"] = 3
+    return top
+
+
+def review(ask, article, headings):
+    """Trả về (bản chấm cho cổng, danh sách mục yếu [(số thứ tự, lý do)])."""
+    score = {"type": "number", "minimum": 0, "maximum": 10}
+    keys = ["search_intent", "content_quality", "uniqueness", "semantic", "eeat", "title", "meta"]
+    schema = obj(uu_diem=STR, loi=arr(STR, 2, 5),
+                 muc_yeu=arr(obj(tieu_de=STR, vi_sao=STR), 1, 3),
+                 loi_nang=arr(obj(ma={"type": "string", "enum": CODES}, trich=STR), 0, 2),
+                 diem=obj(**{k: score for k in keys}))
+    task = f"""TỪ KHÓA: {article['focus_keyword']}
+SEO TITLE: {article['seo_title']}
+META: {article['meta_description']}
+TIÊU ĐỀ BÀI: {article['title']}
+
+BÀI VIẾT
+{plain(article['content'])}
+
+HẾT BÀI. Chấm bài trên.
+- uu_diem: một câu. loi: 2–5 lỗi cụ thể, nêu đúng chỗ.
+- muc_yeu: 1–3 mục (chép đúng tiêu đề sau dấu ##) nên viết lại nhất và vì sao.
+- loi_nang: chỉ ghi khi thật sự có, kèm câu trích nguyên văn: FABRICATED_LEGAL (nêu điều luật, mức phạt không có nguồn), COPIED_CONTENT, WRONG_LANGUAGE. Không có thì để trống.
+- diem, mỗi tiêu chí thang 0–10: search_intent (đúng và đủ ý người tìm, trả lời ngay đầu bài), content_quality (hữu ích, chính xác, cụ thể, không văn mẫu), uniqueness (góc riêng), semantic (đủ ý liên quan), eeat (cho thấy hiểu biết thật, nói rõ điều chưa chắc), title, meta."""
+    try:
+        d = ask(task, 900, schema, SYSTEM, 0.1)
+    except json.JSONDecodeError:
+        d = ask(task, 1300, schema, SYSTEM, 0.3)
+    top = caps(article)
+    got = {k: round(min(d["diem"][k] / 10 * MAX[k], top[k]) * 2) / 2 for k in keys}
+    got.update({k: float(top[k]) for k in ("internal_links", "aeo_geo", "cta")})
+    body = fold(plain(article["content"]))
+    critical = [{"code": e["ma"], "evidence": e["trich"][:300]} for e in d["loi_nang"]
+                if len(e["trich"]) >= 20 and fold(e["trich"])[:60] in body]
+    order = [fold(h) for h in headings]
+    weak = [(order.index(fold(w["tieu_de"].lstrip("# "))), w["vi_sao"]) for w in d["muc_yeu"] if fold(w["tieu_de"].lstrip("# ")) in order]
+    return {"reviewer": "model", "scores": got, "critical": critical, "notes": "; ".join(d["loi"])[:600]}, weak

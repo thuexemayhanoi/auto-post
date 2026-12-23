@@ -1,0 +1,44 @@
+name: Viết bài
+# Không có lịch tự chạy. Chỉ chạy khi được gọi, thường là từ một phiên chat AI (xem AGENTS.md).
+on:
+  workflow_dispatch:
+    inputs:
+      bai:
+        description: "Danh sách bài (JSON từ writer.queue). Để trống là chạy thử với bài mẫu"
+        default: ""
+      luu:
+        description: "Đạt cổng thì lưu nháp lên WordPress"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: viet-bai
+env:
+  MODEL_URL: https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/resolve/29d097773436b69ff9feafd636ab4cf873786537/gemma-4-12b-it-qat-q4_0.gguf
+  MODEL_SHA256: 93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b
+jobs:
+  viet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q llama-cpp-python==0.3.38
+      - name: Tải model
+        run: |
+          curl -sfL --retry 3 -o "$RUNNER_TEMP/model.gguf" "$MODEL_URL"
+          echo "$MODEL_SHA256  $RUNNER_TEMP/model.gguf" | sha256sum -c -
+      - name: Viết, chấm và lưu nháp
+        env:
+          WP_USER: ${{ secrets.WP_USER }}
+          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
+        run: |
+          # Đọc từ file sự kiện để tiêu đề và từ khóa không hiện ra log công khai.
+          jq -r '.inputs.bai // ""' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/bai.json"
+          if [ -n "$(tr -d '[:space:]' < "$RUNNER_TEMP/bai.json")" ]; then
+            flags=""
+            if [ "$(jq -r '.inputs.luu' "$GITHUB_EVENT_PATH")" = "true" ]; then flags="--luu"; fi
+            python3 -m writer.run --model "$RUNNER_TEMP/model.gguf" --bai "$RUNNER_TEMP/bai.json" $flags
+          else
+            python3 -m writer.run --model "$RUNNER_TEMP/model.gguf" --bai tests/fixtures/bai-chay-thu.json --viet-lai --in-bai
+          fi
