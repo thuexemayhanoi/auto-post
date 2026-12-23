@@ -1,7 +1,5 @@
 name: So sánh model
 on:
-  push:
-    paths: ["bench/**", ".github/workflows/bench-models.yml"]
   workflow_dispatch:
 permissions:
   contents: read

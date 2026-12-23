@@ -134,15 +134,15 @@ class Writer:
 
     def plan(self):
         k = self.row["keyword"]
-        section = obj(tieu_de=STR, y=arr(STR, 3, 4), dang={"type": "string", "enum": ["doan", "danh_sach"]})
+        section = obj(tieu_de=STR, y=arr(STR, 3, 3), dang={"type": "string", "enum": ["doan", "danh_sach"]})
         self.outline = self.ask_json(f"""{self.brief()}
 
 Lập dàn ý cho bài khoảng {GOAL_WORDS} từ.
 - y_dinh: người gõ từ khóa này muốn biết điều gì, một câu.
 - muc: 8 mục, tiêu đề mỗi mục 4–12 từ, cụ thể, không đánh số, không trùng ý nhau, xếp theo thứ tự người đọc cần. Mục đầu trả lời đúng điều người đọc hỏi. Ít nhất 2 mục nói chuyện đi xe máy theo góc viết riêng. Không có mục mở bài, kết luận hay hỏi đáp.
-- y: 3–4 ý cụ thể cho mục đó.
+- y: 3 ý cụ thể cho mục đó, mỗi ý dưới 12 từ.
 - dang: danh_sach cho 2 mục hợp liệt kê, còn lại doan.""",
-                                      1300, schema=obj(y_dinh=STR, muc=arr(section, 8, 8)), heat=0.4)
+                                      1500, schema=obj(y_dinh=STR, muc=arr(section, 8, 8)), heat=0.4)
         plan = "\n".join(f"{i}. {m['tieu_de']}: {'; '.join(m['y'])}" for i, m in enumerate(self.outline["muc"], 1))
         self.context = f"{self.brief()}\nNgười đọc muốn: {self.outline['y_dinh']}\nDàn ý cả bài:\n{plan}\n\n"
 
