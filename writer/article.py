@@ -29,9 +29,9 @@ KIẾN THỨC NGHỀ, KHÔNG ĐƯỢC VIẾT TRÁI
 - Xe tay ga không có số để chuyển. Chỉ xe số mới về số thấp khi lên dốc, xuống dốc.
 - Xe số phổ thông ăn ít xăng hơn tay ga, không phải vì bình to hơn.
 - Cửa hàng cho thuê xe chỉ ở Hà Nội, không có chi nhánh ở nơi đến.
-VÍ DỤ GIỌNG VĂN CẦN CÓ
-"Cốp tay ga nhìn rộng nhưng đáy cong, nên hộp vuông hay bị kênh. Đặt áo mưa xuống trước rồi mới để hộp lên trên, hộp sẽ nằm yên hơn. Đi được chừng mươi cây số thì tấp vào mở ra xem một lần, vì đồ thường xô ngay trong đoạn đầu chứ không phải cuối đường."
-"Hỏi người bán đúng hai điều: bánh làm hôm nào và để ngoài được mấy hôm. Nếu họ trả lời lưng chừng thì mua ít thôi, ăn thử trước đã."
+VÍ DỤ GIỌNG VĂN CẦN CÓ (chỉ học giọng, không lấy nội dung)
+"Phòng quay ra mặt đường thì sáng dậy nhìn được trời, nhưng đêm xe tải chạy qua rất ồn. Ai khó ngủ nên xin phòng phía trong, đổi lại phải chịu tối hơn một chút."
+"Hỏi chủ nhà đúng hai điều: mấy giờ khóa cổng và nước nóng dùng chung hay riêng. Nếu họ trả lời lưng chừng thì xem phòng trước rồi hãy trả tiền."
 """
 
 obj = lambda **p: {"type": "object", "properties": p, "required": list(p)}
@@ -90,6 +90,7 @@ WRONG = [
     re.compile(rf"^(?!.*\b(?:{NO})\b).*cao tốc", re.I),  # nhắc cao tốc mà không nói là cấm hay tránh
     re.compile(rf"^(?!.*\b(?:{NO})\b)(?!.*xe số).*(?:tay ga|xe ga).*(?:số thấp|(?:chuyển|sang|vào|trả|thay đổi) số)", re.I),
 ]
+WRONG.append(re.compile(r"\btư liệu\b", re.I))  # model nói chuyện với người ra đề thay vì với người đọc
 TAIL = re.compile(r"^(?:Việc|Cách|Điều)\b.*\b(?:giúp|đảm bảo|hạn chế|ngăn)", re.I)  # câu chỉ nhắc lại lợi ích của câu trước
 
 
@@ -134,11 +135,25 @@ def drop_copied(text, source, size=9):
     return "\n".join(out), gone
 
 
+def shorten(line):
+    """Mỗi đoạn chỉ giữ một câu mở bằng "Bạn nên/cần/hãy", các câu sau vào thẳng việc."""
+    out, seen = [], bool(re.match(r"\s*[-•]", line))
+    for s in re.split(r"(?<=[.!?])\s+", line):
+        m = re.match(r"(\s*(?:[-•]\s*)?)(?:Bạn (?:nên|cần|hãy)|Hãy) (?!là\b|có\b)(\w)", s)
+        if m and seen:
+            s = m.group(1) + m.group(2).upper() + s[m.end():]
+        seen = seen or bool(m)
+        out.append(s)
+    return " ".join(out)
+
+
 def clean(text):
     """Bỏ định dạng thừa model hay chèn."""
     text = re.sub(r"\[([^\]]+)\]\([^)]*\)|https?://\S+", r"\1", text)
     text = re.sub(r"[*_`]{1,3}(?=\S)|(?<=\S)[*_`]{1,3}", "", text)
     text = re.sub(r"(?m)^\s*#+.*$|^\s*-{3,}\s*$", "", text)
+    text = re.sub(r"\b(để|nhằm) đảm bảo (?=(?:\w+ ){1,5}(?:không|luôn|được|nằm|vẫn|đều)\b)", r"\1 ", text)
+    text = "\n".join(shorten(line) for line in text.split("\n"))
     text = re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF]", "", text)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
@@ -246,7 +261,7 @@ Tìm tư liệu cho bài mới.
     def ask_reader(self):
         """Điều người tìm cần biết, hỏi khi model chưa thấy tư liệu. Dùng để lập dàn ý và để chấm."""
         d = self.ask_json(f"""Một người gõ Google "{self.row['keyword']}" rồi mở bài "{self.row['title']}".
-Viết 5 câu hỏi cụ thể mà người đó cần bài trả lời, câu quan trọng nhất đứng đầu. Bám đúng tiêu đề, mỗi câu dưới 18 từ.""",
+Viết 5 câu hỏi cụ thể mà người đó cần bài trả lời, câu quan trọng nhất đứng đầu. Bám đúng tiêu đề, mỗi câu dưới 18 từ, năm câu hỏi năm chuyện khác nhau. Không hỏi giá bán, địa chỉ quán, số điện thoại hay dịch vụ giao hàng vì những thứ đó đổi liên tục.""",
                           260, obj(cau_hoi=arr(STR, 5, 5)), "Bạn hiểu rõ người tìm kiếm ở Việt Nam muốn gì.", 0.2)
         self.questions = d["cau_hoi"]
 
@@ -313,11 +328,15 @@ Các ý phải có: {'; '.join(m['y'])}.
 
     def ride_note(self):
         """Nên thuê xe số hay tay ga cho chuyến này, viết riêng từng bài để đoạn thuê xe không giống nhau."""
-        d = self.ask_json(self.context + """Người đọc chưa có xe và sẽ thuê ở Hà Nội cho chuyến này.
+        title = fold(self.row["title"])
+        scooter, manual = bool(re.search(r"\b(?:tay ga|xe ga)\b", title)), bool(re.search(r"\bxe so\b", title))
+        kind = "tay_ga" if scooter and not manual else "xe_so" if manual and not scooter else ""
+        fixed = {"tay_ga": "Bài nói về xe tay ga nên chọn tay_ga.", "xe_so": "Bài nói về xe số nên chọn xe_so.", "": ""}[kind]
+        d = self.ask_json(self.context + f"""Người đọc chưa có xe và sẽ thuê ở Hà Nội cho chuyến này. {fixed}
 - xe: xe_so hoặc tay_ga, loại hợp hơn.
 - vi_sao: 2 câu, tổng 30–45 từ, vì sao loại đó hợp với chuyến này và nên thử hay xem gì trên xe lúc nhận. Không nêu giá, không nói về hàng quán ở nơi đến.""",
                           160, obj(xe={"type": "string", "enum": ["xe_so", "tay_ga"]}, vi_sao=STR))
-        self.car = {"xe_so": "Honda Wave", "tay_ga": "Honda Vision"}[d["xe"]]
+        self.car = {"xe_so": "Honda Wave", "tay_ga": "Honda Vision"}[kind or d["xe"]]
         return self.tidy(clean(d["vi_sao"]).replace("\n", " "))
 
     # ---------- ghép bài ----------
@@ -385,16 +404,23 @@ Các ý phải có: {'; '.join(m['y'])}.
         for i, text in enumerate(self.body):
             hits = sorted({h.lower() for h in FILLER.findall(text)})
             if len(FILLER.findall(text)) >= 3:
-                out.append((i, f"nhiều cụm đệm ({', '.join(hits[:4])}), câu dài mà ít thông tin."))
+                out.append((i, f"nhiều cụm đệm ({', '.join(hits[:4])}), câu dài mà ít thông tin.", False))
             elif words(text) < 90:
-                out.append((i, "quá ngắn, thiếu việc cụ thể."))
+                out.append((i, "quá ngắn, thiếu việc cụ thể.", False))
         return out
 
     def revise(self, weak, missed=()):
-        """Viết lại các mục bị chê, tối đa 3 mục mỗi vòng. Câu hỏi bài chưa trả lời được giao cho các mục đó."""
-        weak = weak[:3]
-        for n, (i, why) in enumerate(weak):
-            need = "; ".join(missed[n::len(weak)])
+        """Bỏ mục trùng ý, viết lại mục yếu, tối đa 3 mục mỗi vòng. Câu hỏi bài chưa trả lời được giao cho mục viết lại."""
+        weak, gone = weak[:3], []
+        for i, why, drop in weak:
+            spare = sum(words(b) for b in self.body) - words(self.body[i])
+            if drop and spare >= MIN_WORDS - 250 and len(self.body) - len(gone) > 5:
+                gone.append(i)
+        redo = [(i, why) for i, why, _ in weak if i not in gone]
+        for n, (i, why) in enumerate(redo):
+            need = "; ".join(missed[n::len(redo)])
             self.body[i] = self.section(i, f"\nBản trước bị chê: {why} Hãy viết lại cho khác hẳn và sửa đúng điểm đó." +
                                         (f" Trong mục này phải trả lời rõ: {need}" if need else ""))
+        for i in sorted(gone, reverse=True):
+            del self.body[i], self.outline["muc"][i]
         return self.build()

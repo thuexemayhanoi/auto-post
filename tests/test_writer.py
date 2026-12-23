@@ -63,7 +63,7 @@ class FakeLLM:
                 keys = ["content_quality", "uniqueness", "semantic", "eeat", "title", "meta"]
                 real = [l for l in task.split("\n") if len(l.split()) > 20 and l.endswith(".")]
                 d = {"tra_loi": [{"cau": i + 1, "muc": "du", "trich": real[i].split(". ")[0] if self.honest else f"câu số {i} này nghe rất hợp lý nhưng không có"} for i in range(5)],
-                     "loi": ["x", "y"], "muc_yeu": [{"tieu_de": "## Mục bình cần xem trước", "vi_sao": "chung chung"}],
+                     "loi": ["x", "y"], "muc_yeu": [{"tieu_de": "## Mục bình cần xem trước", "vi_sao": "chung chung", "nen": "viet_lai"}],
                      "loi_nang": [{"ma": "FABRICATED_LEGAL", "trich": "câu này không hề có trong bài viết"}], "diem": {k: 10 for k in keys}}
             text = "```json\n" + json.dumps(d, ensure_ascii=False) + "\n```" if asks_json else json.dumps(d, ensure_ascii=False)
         return {"choices": [{"message": {"content": text}}]}
@@ -111,6 +111,23 @@ class WriterTest(unittest.TestCase):
         self.assertEqual(len(tasks), 2)
         self.assertIn("không nêu con số", tasks[1])
 
+    def test_duplicate_section_is_removed_only_when_long_enough(self):
+        w = Writer(FakeLLM(), ROW, POSTS, CAT, BUSINESS, lambda t: [])
+        w.write()
+        title = w.outline["muc"][3]["tieu_de"]
+        self.assertNotIn(title, w.revise([(3, "trùng.", True)])["content"])
+        self.assertEqual(len(w.body), len(w.outline["muc"]))
+        w.body = [prose(i, 60) for i in range(len(w.body))]
+        w.section = lambda i, advice="": "Viết lại."
+        w.revise([(0, "trùng.", True)])
+        self.assertEqual((len(w.body), w.body[0]), (len(w.outline["muc"]), "Viết lại."))
+
+    def test_bike_follows_the_title(self):
+        for title, car in (("Xe tay ga leo dốc", "Honda Vision"), ("Xe số leo dốc", "Honda Wave"), ("Xe số hay tay ga", "Honda Wave")):
+            w = Writer(FakeLLM(), {**ROW, "title": title}, POSTS, CAT, BUSINESS, lambda t: [])
+            w.write()
+            self.assertEqual(w.car, car, title)
+
     def test_model_picks_related_posts_and_other_places_lose_numbers(self):
         self.assertEqual([p["slug"] for p in self.w.posts], ["bai-b", "bai-a", "bai-c"])
         self.assertIn("Buộc đồ thấp cho dễ lái.", self.w.docs)
@@ -125,7 +142,7 @@ class WriterTest(unittest.TestCase):
         w.write()
         self.assertEqual(w.stale(), [])
         w.body[2] += " Việc này giúp bạn đảm bảo an toàn trong suốt hành trình."
-        self.assertEqual([i for i, _ in w.stale()], [2])
+        self.assertEqual([x[0] for x in w.stale()], [2])
 
     def test_no_rental_paragraph_when_matrix_says_no(self):
         w = Writer(FakeLLM(), {**ROW, "cta": False}, POSTS, CAT, BUSINESS, lambda t: [])
@@ -143,7 +160,7 @@ class WriterTest(unittest.TestCase):
         self.assertEqual((rv["critical"], missed), ([], []))
         self.assertEqual(rv["scores"]["search_intent"], 9)
         self.assertLessEqual(rv["scores"]["eeat"], 8)
-        self.assertEqual(weak, [(0, "chung chung")])
+        self.assertEqual(weak, [(0, "chung chung", False)])
         base = gate(self.article, offline=True)
         self.assertTrue(gate(self.article, {**rv, "hash": base["hash"]}, offline=True)["passed"])
 
@@ -166,7 +183,7 @@ class WriterTest(unittest.TestCase):
         w = Writer(FakeLLM(), ROW, POSTS, CAT, BUSINESS, lambda t: [])
         w.write()
         w.section = lambda i, advice="": asked.append((i, advice)) or "Mới."
-        w.revise([(1, "khô."), (4, "lặp.")], ["Q1?", "Q2?", "Q3?"])
+        w.revise([(1, "khô.", False), (4, "lặp.", False)], ["Q1?", "Q2?", "Q3?"])
         self.assertEqual([i for i, _ in asked], [1, 4])
         self.assertIn("Q1?; Q3?", asked[0][1])
         self.assertIn("Q2?", asked[1][1])
@@ -203,6 +220,11 @@ class FactTest(unittest.TestCase):
 
     def test_harmless_numbers_stay(self):
         self.assertEqual(strange_facts("Buộc 2 dây, dừng 3 lần, kiểm tra 4 góc.", ""), [])
+
+    def test_wording_is_tightened(self):
+        self.assertEqual(clean("Bạn nên xem lốp. Bạn nên buộc lại dây để đảm bảo hành lý không bị xô."), "Bạn nên xem lốp. Buộc lại dây để hành lý không bị xô.")
+        self.assertEqual(clean("- Bạn cần gom đồ."), "- Gom đồ.")
+        self.assertEqual(drop_strange("Hỏi người bán. Vì tư liệu không nêu giá nên chưa rõ.", ""), ("Hỏi người bán.", 1))
 
     def test_markup_and_links_from_model_are_removed(self):
         self.assertEqual(clean("## Đề mục\n**Đậm** và [chữ](https://x.vn) 😀"), "Đậm và chữ")

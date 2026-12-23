@@ -55,7 +55,9 @@ def produce(row, model, business, posts, log):
             return article, report, history, review
         if n < ROUNDS:
             short = sorted(range(len(w.body)), key=lambda i: words(w.body[i]))
-            weak = w.stale() + [x for x in weak if x[0] not in {i for i, _ in w.stale()}] or [(short[0], "ngắn và chung chung.")]
+            # Mục nên bỏ đi trước, rồi tới mục code đếm được lỗi, rồi mới tới lời chê của model.
+            weak = [x for x in weak if x[2]] + w.stale() + [x for x in weak if not x[2]]
+            weak = [x for n, x in enumerate(weak) if x[0] not in {y[0] for y in weak[:n]}] or [(short[0], "ngắn và chung chung.", False)]
             article = w.revise(weak, missed)
     return article, report, history, review
 

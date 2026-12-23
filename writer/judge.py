@@ -62,7 +62,7 @@ def repeated(text):
 
 
 def review(ask, article, headings, questions):
-    """Trả về (bản chấm cho cổng, danh sách mục yếu [(số thứ tự, lý do)]).
+    """Trả về (bản chấm cho cổng, mục yếu [(số thứ tự, lý do, có nên bỏ không)], câu hỏi bài chưa trả lời).
 
     Điểm search intent không do model cho: model phải trích câu trong bài trả lời từng câu hỏi,
     code kiểm tra câu trích có thật rồi mới tính điểm.
@@ -71,7 +71,7 @@ def review(ask, article, headings, questions):
     keys = ["content_quality", "uniqueness", "semantic", "eeat", "title", "meta"]
     answer = obj(cau={"type": "integer"}, trich=STR, muc={"type": "string", "enum": ["khong", "mot_phan", "du"]})
     schema = obj(tra_loi=arr(answer, 5, 5), loi=arr(STR, 2, 4),
-                 muc_yeu=arr(obj(tieu_de=STR, vi_sao=STR), 1, 3),
+                 muc_yeu=arr(obj(tieu_de=STR, vi_sao=STR, nen={"type": "string", "enum": ["viet_lai", "bo"]}), 1, 3),
                  loi_nang=arr(obj(ma={"type": "string", "enum": CODES}, trich=STR), 0, 2),
                  diem=obj(**{k: score for k in keys}))
     text = plain(article["content"])
@@ -91,7 +91,7 @@ NGƯỜI ĐỌC CẦN BIẾT
 Chấm bài trên.
 - tra_loi: lần lượt từng câu hỏi. cau: số thứ tự. trich: chép nguyên văn MỘT câu trong bài trả lời câu hỏi đó, không sửa chữ nào; bài không trả lời thì để trống. muc: du nếu câu đó trả lời đúng và cụ thể, mot_phan nếu chỉ chạm tới, khong nếu bài nói chuyện khác.
 - loi: 2–4 lỗi cụ thể, mỗi lỗi dưới 25 từ.
-- muc_yeu: 1–3 mục (chép đúng tiêu đề sau dấu ##) nên viết lại nhất và vì sao, dưới 25 từ.
+- muc_yeu: 1–3 mục (chép đúng tiêu đề sau dấu ##) yếu nhất và vì sao, dưới 25 từ. nen: bo nếu mục nói lại chuyện mục khác đã nói hoặc không có thông tin gì, còn lại viet_lai.
 - loi_nang: chỉ ghi khi thật sự có, kèm câu trích nguyên văn: FABRICATED_LEGAL (nêu điều luật, mức phạt không có nguồn), COPIED_CONTENT, WRONG_LANGUAGE. Không có thì để trống.
 - diem, mỗi tiêu chí thang 0–10: content_quality (hữu ích, chính xác, cụ thể, không văn mẫu), uniqueness (góc riêng), semantic (đủ ý liên quan tới từ khóa), eeat (hiểu biết thật, nói rõ điều chưa chắc), title và meta (đúng bài, đúng từ khóa, đáng bấm)."""
     d = ask(task, 1200, schema, SYSTEM, 0.1)
@@ -123,7 +123,7 @@ Chấm bài trên.
     critical = [{"code": e["ma"], "evidence": e["trich"][:300]} for e in d["loi_nang"]
                 if len(e["trich"]) >= 20 and fold(e["trich"])[:60] in body]
     order = [fold(h) for h in headings]
-    weak = [(order.index(fold(w["tieu_de"].lstrip("# "))), w["vi_sao"]) for w in d["muc_yeu"] if fold(w["tieu_de"].lstrip("# ")) in order]
+    weak = [(order.index(fold(w["tieu_de"].lstrip("# "))), w["vi_sao"], w["nen"] == "bo") for w in d["muc_yeu"] if fold(w["tieu_de"].lstrip("# ")) in order]
     missed = [q for q, h in zip(questions, hits) if h < 1]
     notes = f"văn mẫu {bad:.1f}/1000, câu đệm {pad:.1f}/1000, lặp {twins:.0%}, trả lời {hits}; " + "; ".join(d["loi"])
     return {"reviewer": "model", "scores": got, "critical": critical, "notes": notes[:900]}, weak, missed
