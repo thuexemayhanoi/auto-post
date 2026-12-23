@@ -26,8 +26,8 @@ SỰ THẬT
 - Không nhắc giá thuê xe, số điện thoại, đường link, điều luật hay mức phạt: hệ thống tự chèn. Xe người đọc đi là xe số hoặc tay ga phổ thông.
 KIẾN THỨC NGHỀ, KHÔNG ĐƯỢC VIẾT TRÁI
 - Xe máy bị cấm vào đường cao tốc. Mọi lộ trình đi quốc lộ, tỉnh lộ.
-- Xe tay ga không có số để chuyển. Chỉ xe số mới về số thấp khi lên dốc, xuống dốc.
-- Xe số phổ thông ăn ít xăng hơn tay ga, không phải vì bình to hơn.
+- Xe tay ga dùng hộp số vô cấp, không có số để chuyển. Chỉ xe số mới về số thấp khi lên dốc, xuống dốc.
+- Xe số phổ thông ăn ít xăng hơn tay ga. Bình xăng tay ga không nhỏ hơn bình xe số.
 - Cửa hàng cho thuê xe chỉ ở Hà Nội, không có chi nhánh ở nơi đến.
 VÍ DỤ GIỌNG VĂN CẦN CÓ (chỉ học giọng, không lấy nội dung)
 "Phòng quay ra mặt đường thì sáng dậy nhìn được trời, nhưng đêm xe tải chạy qua rất ồn. Ai khó ngủ nên xin phòng phía trong, đổi lại phải chịu tối hơn một chút."
@@ -89,6 +89,10 @@ NO = r"không|cấm|tránh|đừng|chưa|khỏi|thay vì|quy định"
 WRONG = [
     re.compile(rf"^(?!.*\b(?:{NO})\b).*cao tốc", re.I),  # nhắc cao tốc mà không nói là cấm hay tránh
     re.compile(rf"^(?!.*\b(?:{NO})\b)(?!.*xe số).*(?:tay ga|xe ga).*(?:số thấp|(?:chuyển|sang|vào|trả|thay đổi) số)", re.I),
+]
+WRONG += [
+    re.compile(r"^(?=.*(?:tay ga|xe ga)).*(?:bình xăng|bình chứa|dung tích)[^,;]*\b(?:nhỏ|bé|ít) hơn", re.I),
+    re.compile(r"^(?=.*(?:tay ga|xe ga)).*cấp số cố định", re.I),
 ]
 WRONG.append(re.compile(r"\btư liệu\b", re.I))  # model nói chuyện với người ra đề thay vì với người đọc
 TAIL = re.compile(r"^(?:Việc|Cách|Điều)\b.*\b(?:giúp|đảm bảo|hạn chế|ngăn)", re.I)  # câu chỉ nhắc lại lợi ích của câu trước

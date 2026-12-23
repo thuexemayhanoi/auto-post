@@ -212,6 +212,7 @@ class FactTest(unittest.TestCase):
 
     def test_trade_mistakes_are_dropped(self):
         for bad in ("Kiểm tra dây buộc trước khi vào đường cao tốc.", "Xe tay ga nên chuyển số sớm khi leo dốc.", "Điều kiện đườnggradient lớn.",
+                    "Bình xăng của xe tay ga thường nhỏ hơn xe số.", "Xe ga chỉ có một cấp số cố định.",
                     "Việc tính kỹ quãng đường giúp bạn yên tâm hơn."):
             self.assertEqual(drop_strange("Câu tốt. " + bad, ""), ("Câu tốt.", 1), bad)
         for good in ("Xe máy bị cấm vào cao tốc nên đi quốc lộ.", "Xe tay ga không có số thấp để ghìm dốc.", "Xe số về số thấp còn xe tay ga thì giữ ga đều.",

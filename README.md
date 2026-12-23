@@ -11,6 +11,7 @@ Tự viết bài cho thuexemaynguyentu.com bằng model mã nguồn mở (Gemma 
 3. Gemma lập dàn ý rồi viết từng mục. Code chèn giá, Zalo, link và nguồn, đồng thời bỏ câu có số liệu không thấy trong tư liệu.
 4. Cổng QA chấm. Chưa đạt thì viết lại mục yếu, tối đa 3 vòng.
 5. Đạt thì lưu nháp lên WordPress. Không đạt thì ghi lý do.
+6. Phiên chat AI đọc soát bản nháp rồi báo chủ site. Cổng không bắt được hết lỗi kiến thức, nên không đăng thẳng.
 
 | Đường dẫn | Nội dung |
 |---|---|

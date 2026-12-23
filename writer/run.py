@@ -80,12 +80,18 @@ def main():
     index = ROOT / "data/published.json"
     index.parent.mkdir(exist_ok=True)
     model, results = None, []
+
+    def finish(result):
+        """In ngay từng bài: job có bị cắt giữa chừng thì các bài đã xong vẫn có kết quả."""
+        results.append(result)
+        print("KET_QUA " + json.dumps(result, ensure_ascii=False), flush=True)
+
     for row in rows:
         t0 = time.time()
         log = lambda s: print(f"[{row['id']} {(time.time() - t0) / 60:.0f} phút] {s}", flush=True)
         same = None if a.viet_lai else site.find_same(row, posts)
         if same:
-            results.append({"id": row["id"], "trang_thai": "TRUNG", "wp_id": same["post_id"], "diem": "", "ly_do": "đã có trên web"})
+            finish({"id": row["id"], "trang_thai": "TRUNG", "wp_id": same["post_id"], "diem": "", "ly_do": "đã có trên web"})
             continue
         skip = site.find_same(row, posts) if a.viet_lai else None
         others = [p for p in posts if p is not skip]
@@ -99,12 +105,10 @@ def main():
             if a.luu:
                 done.update(trang_thai="NHAP", wp_id=site.save_draft(article))
                 posts.append({"post_id": done["wp_id"], "slug": article["slug"], "title": article["title"], "url": "", "status": "draft", **{k: article[k] for k in ("seo_title", "meta_description", "focus_keyword")}})
-        results.append(done)
+        finish(done)
         if a.in_bai:
             print(json.dumps({"seo_title": article["seo_title"], "meta": article["meta_description"], "cham": review}, ensure_ascii=False, indent=1))
             print(judge.plain(article["content"]), flush=True)
-    for r in results:
-        print("KET_QUA " + json.dumps(r, ensure_ascii=False), flush=True)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
             f.write("| Bài | Kết quả | Điểm | Ghi chú |\n|---|---|---|---|\n" + "".join(f"| {r['id']} | {r['trang_thai']} | {r['diem']} | {r['ly_do']} |\n" for r in results))
