@@ -86,6 +86,29 @@ class GateTest(unittest.TestCase):
         self.assertGreaterEqual(r["score"], 85)
         self.assertEqual([i["code"] for i in r["critical"]], ["PARA_MULTI_LINK"])
 
+    def slug_result(self, slug, **over):
+        art = {**self.article, "slug": slug, **over}
+        self.hash = run(art)[1]["hash"]
+        code, r, _ = run(art, self.review())
+        return code, [i["code"] for i in r.get("critical", [])]
+
+    def test_bad_slugs_block(self):
+        for slug in ["thuê-xe-máy-hà-nội", "đặt-xe-may", "thue-xe-mãy", "thue-xe-mạy", "租摩托车河内", "thue-xe-河内",
+                     "バイク", "аренда-байка", "thue-xe-🏍", "thue-xe-♥", "%e7%a7%9f-xe", "Thue-Xe-May", "thue xe may",
+                     "thue_xe_may", "thue--xe", "-thue-xe", "thue-xe-", "thue-xe\n", "2026", "thue-xe/may"]:
+            with self.subTest(slug=slug):
+                self.assertEqual(self.slug_result(slug), (1, ["SLUG_INVALID"]))
+
+    def test_good_slugs_pass(self):
+        for slug in ["thue-xe-may-ha-noi", "thue-xe-50cc-ha-noi", "thue-xe-may-2026"]:
+            with self.subTest(slug=slug):
+                self.assertEqual(self.slug_result(slug), (0, []))
+
+    def test_missing_slug_uses_title(self):
+        self.assertEqual(self.slug_result(""), (0, []))
+        code, crit = self.slug_result("", title="租摩托车", seo_title=self.article["title"])
+        self.assertEqual((code, "SLUG_INVALID" in crit), (1, True))
+
     def test_ai_critical_blocks(self):
         rv = self.review()
         rv["critical"] = [{"code": "FABRICATED_LEGAL", "evidence": "Bài trích một nghị định không tồn tại."}]

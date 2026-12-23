@@ -52,7 +52,10 @@ try {
 	// Lưu qua đúng bộ lọc của site để số điện thoại và giá được chuẩn hóa như trên site.
 	\QA_Env::$config['business'] = Business::sanitize( \QA_Env::$config['business'] );
 
-	$subject = Subject::from_array( array( 'post_id' => 0, 'status' => 'publish' ) + read_json( $article ) );
+	$data    = read_json( $article );
+	$subject = Subject::from_array( array( 'post_id' => 0, 'status' => 'publish' ) + $data );
+	// Thiếu slug thì xét slug sinh từ tiêu đề.
+	\QA_Env::$slug = is_string( $data['slug'] ?? '' ) && '' !== ( $data['slug'] ?? '' ) ? $data['slug'] : $subject->slug;
 
 	if ( null !== $review ) {
 		$r = read_json( $review );

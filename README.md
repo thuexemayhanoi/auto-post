@@ -24,6 +24,7 @@ php gate/qa.php bai.json [--review=cham.json] [--offline]
 - `bai.json`: `title`, `seo_title`, `meta_description`, `focus_keyword`, `slug`, `content` (HTML).
 - `cham.json`: `hash` (lấy từ báo cáo), `reviewer`, `scores`, `critical`. Bài sửa sau khi chấm thì phải chấm lại.
 - 44 điểm do code chấm, 56 điểm do AI chấm. Thiếu phần AI thì bài không đạt.
+- Slug phải là chữ Latinh thường không dấu, số và gạch ngang (`thue-xe-may-ha-noi`). Có dấu, chữ đ, chữ Hán, ký hiệu hay emoji đều bị chặn.
 - `--offline`: không kiểm tra link 404.
 
 | Đường dẫn | Nội dung |

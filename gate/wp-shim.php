@@ -14,6 +14,8 @@ namespace {
 		public static array $config  = array();
 		public static array $reviews = array();
 		public static bool $offline  = false;
+		/** Slug đúng như trong bài, trước khi code của site tự làm sạch. */
+		public static string $slug   = '';
 		public static array $errors  = array();
 	}
 
@@ -153,7 +155,28 @@ namespace NguyenTu\SeoQaGate {
 
 	/** Đạt = đủ điểm chấm, điểm >= ngưỡng, không có lỗi critical, không có lỗi nội bộ. */
 	final class Gate {
+		/** Luật riêng của repo: slug chỉ gồm a-z, 0-9 và gạch ngang đơn, có ít nhất một chữ cái. */
+		private static function slug_issue( Report $r ): void {
+			$slug = \QA_Env::$slug;
+			if ( preg_match( '/^(?=.*[a-z])[a-z0-9]+(?:-[a-z0-9]+)*$/D', $slug ) ) {
+				return;
+			}
+			$r->issues[] = new Issue(
+				'SLUG_INVALID',
+				'critical',
+				array(
+					'confirmed' => true,
+					'criterion' => 'technical',
+					'message'   => 'Slug sai chuẩn: có dấu tiếng Việt, chữ đ, chữ không phải Latinh, chữ hoa, khoảng trắng hoặc ký hiệu.',
+					'where'     => 'slug',
+					'current'   => '' === $slug ? '(trống)' : $slug,
+					'required'  => 'Chữ Latinh thường không dấu, số, nối bằng một gạch ngang',
+					'fix'       => 'Viết lại slug không dấu, ví dụ: thue-xe-may-ha-noi',
+				)
+			);
+		}
 		public static function decide( Report $r ): array {
+			self::slug_issue( $r );
 			$reasons = array_map( static fn( $i ) => 'critical:' . $i->code, $r->critical() );
 			if ( null === $r->score ) {
 				$reasons[] = 'chua_cham_du_phan_ai';
