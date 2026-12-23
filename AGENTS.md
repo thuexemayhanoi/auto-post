@@ -12,11 +12,11 @@ Repo này tự viết bài cho thuexemaynguyentu.com bằng model mã nguồn m�
    jq -n --rawfile bai bai.json '{ref:"main",inputs:{bai:$bai,luu:"true"}}' |
      gh api -X POST repos/thuexemayhanoi/auto-post/actions/workflows/viet-bai.yml/dispatches --input -
    ```
-4. Chạy xong thì tải log của job, rồi ghi sổ: `python3 -m writer.queue ghi < log.txt`. Commit `so-danh-dau.csv` vào `auto-post-data`.
+4. Mỗi bài là một job riêng. Chạy xong thì gộp log các job `Bài thứ …` vào `log.txt`, rồi ghi sổ: `python3 -m writer.queue ghi < log.txt`. Commit `so-danh-dau.csv` vào `auto-post-data`.
 5. **Đọc soát từng bản nháp** qua kết nối WordPress của phiên. Cổng chấm được bố cục, độ bám đề và văn đệm, nhưng model nhỏ vẫn có thể viết sai kiến thức mà đạt 85. Soát kiến thức xe, địa danh, đường đi, luật; sửa thẳng vào bản nháp, bỏ ý lặp, rồi chạy lại cổng.
 6. Báo chủ site: bài nào đạt (điểm, link nháp, đã sửa gì), bài nào bị chặn và vì sao. Chỉ đăng khi chủ site bảo đăng.
 
-Mỗi bài mất khoảng 25–60 phút trên GitHub. Lệnh 5 bài có thể chạy tới 5 tiếng. Để trống `bai` là chạy thử một chủ đề đã công khai, không ghi gì lên web.
+Các bài chạy song song, mỗi bài mất khoảng 30 phút tới 2 tiếng tùy máy GitHub và số vòng viết lại. Chờ lượt này xong hẳn mới gọi lượt sau. Để trống `bai` là chạy thử một chủ đề đã công khai, không ghi gì lên web.
 
 ## Luật không được phá
 

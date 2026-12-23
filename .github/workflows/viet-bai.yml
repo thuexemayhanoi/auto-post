@@ -18,9 +18,25 @@ env:
   MODEL_URL: https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/resolve/29d097773436b69ff9feafd636ab4cf873786537/gemma-4-12b-it-qat-q4_0.gguf
   MODEL_SHA256: 93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b
 jobs:
-  viet:
+  chia:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 5
+    outputs:
+      so: ${{ steps.dem.outputs.so }}
+    steps:
+      # Chỉ đưa ra số thứ tự. Tiêu đề và từ khóa đọc từ file sự kiện nên không hiện ra log công khai.
+      - id: dem
+        run: echo "so=$(jq -c '(.inputs.bai // "") | if test("\\S") then [range(fromjson | length)] else [0] end' "$GITHUB_EVENT_PATH")" >> "$GITHUB_OUTPUT"
+  viet:
+    needs: chia
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        so: ${{ fromJSON(needs.chia.outputs.so) }}
+    name: Bài thứ ${{ matrix.so }}
     steps:
       - uses: actions/checkout@v4
       - run: pip install -q llama-cpp-python==0.3.38
@@ -32,14 +48,15 @@ jobs:
         env:
           WP_USER: ${{ secrets.WP_USER }}
           WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
+          SO: ${{ matrix.so }}
         run: |
-          # Đọc từ file sự kiện để tiêu đề và từ khóa không hiện ra log công khai.
-          jq -r '.inputs.bai // ""' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/bai.json"
-          if [ -n "$(tr -d '[:space:]' < "$RUNNER_TEMP/bai.json")" ]; then
+          bai="$RUNNER_TEMP/bai.json"
+          if jq -e '(.inputs.bai // "") | test("\\S")' "$GITHUB_EVENT_PATH" > /dev/null; then
+            jq '[.inputs.bai | fromjson | .[env.SO | tonumber]]' "$GITHUB_EVENT_PATH" > "$bai"
             flags=""
             if [ "$(jq -r '.inputs.luu' "$GITHUB_EVENT_PATH")" = "true" ]; then flags="--luu"; fi
-            python3 -m writer.run --model "$RUNNER_TEMP/model.gguf" --bai "$RUNNER_TEMP/bai.json" $flags
           else
-            jq '.[:1]' tests/fixtures/bai-chay-thu.json > "$RUNNER_TEMP/bai.json"
-            python3 -m writer.run --model "$RUNNER_TEMP/model.gguf" --bai "$RUNNER_TEMP/bai.json" --viet-lai --in-bai
+            jq '.[:1]' tests/fixtures/bai-chay-thu.json > "$bai"
+            flags="--viet-lai --in-bai"
           fi
+          python3 -m writer.run --model "$RUNNER_TEMP/model.gguf" --bai "$bai" $flags
