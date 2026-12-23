@@ -264,7 +264,7 @@ Lập dàn ý cho bài.
             title = self.row["title"] if 50 <= len(self.row["title"]) <= 66 else f"{k[0].upper() + k[1:]}: {self.row['title']}"[:66].rsplit(" ", 1)[0]
         self.seo_title, self.meta, self.answer = title, meta or answer[:157].rsplit(" ", 1)[0] + "…", answer
 
-    def section(self, i, advice=""):
+    def section(self, i, advice="", again=False):
         m = self.outline["muc"][i]
         form = ("Mở bằng một câu, rồi 4–6 dòng bắt đầu bằng \"- \", mỗi dòng một hai câu trọn ý nói rõ làm gì và vì sao."
                 if m["dang"] == "danh_sach" else "Viết 2–3 đoạn văn, mỗi đoạn 50–90 từ.")
@@ -272,7 +272,12 @@ Lập dàn ý cho bài.
 Các ý phải có: {'; '.join(m['y'])}.
 {form} Tổng khoảng 190 từ. Các đoạn cách nhau một dòng trống. Không ghi lại tiêu đề, không nói sang mục khác.{advice}""", 520))
         text = re.sub(r"[^.!?:\"”)\n]+$", "", text)  # câu cuối bị cắt vì hết lượt
-        return self.tidy(text)
+        before = self.dropped
+        text = self.tidy(text)
+        if words(text) < 90 and self.dropped > before and not again:
+            # Bỏ câu xong chỉ còn vài mẩu rời: viết lại một lần, không cho nêu số.
+            return self.section(i, advice + "\nMục này không nêu con số, năm hay thời hạn nào, chỉ nói việc cần làm.", again=True)
+        return text
 
     def faq(self):
         item = obj(hoi=STR, dap=STR)

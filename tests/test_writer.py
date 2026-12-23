@@ -98,6 +98,19 @@ class WriterTest(unittest.TestCase):
         self.assertIn("Câu hỏi thường gặp", w.write()["content"])
         self.assertGreater(w.forced, 3)
 
+    def test_section_gutted_by_filters_is_rewritten_once(self):
+        w = Writer(FakeLLM(), ROW, POSTS, CAT, BUSINESS, lambda t: [])
+        w.write()
+        tasks = []
+
+        def ask(task, *a, **k):
+            tasks.append(task)
+            return "Tỉnh có 1.900.000 người. Những con số này rất lớn." if len(tasks) == 1 else prose(9, 120)
+        w.ask = ask
+        self.assertGreater(words(w.section(0)), 90)
+        self.assertEqual(len(tasks), 2)
+        self.assertIn("không nêu con số", tasks[1])
+
     def test_model_picks_related_posts_and_other_places_lose_numbers(self):
         self.assertEqual([p["slug"] for p in self.w.posts], ["bai-b", "bai-a", "bai-c"])
         self.assertIn("Buộc đồ thấp cho dễ lái.", self.w.docs)
