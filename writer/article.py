@@ -22,6 +22,7 @@ SỰ THẬT
 - Số liệu, thời hạn, khoảng cách, tên người, tên quán, tên đường chỉ được lấy từ TƯ LIỆU. Không có thì khuyên người đọc hỏi hoặc xem ở đâu, đừng đoán.
 - Dùng ý trong TƯ LIỆU nhưng viết bằng lời khác, không chép nguyên câu.
 - Không tự nhận đã đi hay đã thử, không kể chuyện khách.
+- Không chỉ hướng đông, tây, nam, bắc và không tả đường đi nếu TƯ LIỆU không nói rõ đường nào.
 - Không nhắc giá thuê xe, số điện thoại, đường link, điều luật hay mức phạt: hệ thống tự chèn. Xe người đọc đi là xe số hoặc tay ga phổ thông.
 VÍ DỤ GIỌNG VĂN CẦN CÓ
 "Cốp tay ga nhìn rộng nhưng đáy cong, nên hộp vuông hay bị kênh. Đặt áo mưa xuống trước rồi mới để hộp lên trên, hộp sẽ nằm yên hơn. Đi được chừng mươi cây số thì tấp vào mở ra xem một lần, vì đồ thường xô ngay trong đoạn đầu chứ không phải cuối đường."
@@ -76,13 +77,19 @@ def strange_facts(text, allowed):
     return [m.group(0) for m in FACT.finditer(text) if any(g and norm(g) not in known for g in m.groups())]
 
 
+HEADING_WAY = re.compile(r"(?:về|theo|ở|nằm|sang|ra)\s+(?:phía|hướng)\s+(?:chính\s+)?(?:đông|tây|nam|bắc)\b", re.I)
+
+
 def drop_strange(text, allowed):
-    """Bỏ nguyên câu chứa số liệu lạ. Trả về (văn bản, số câu đã bỏ)."""
+    """Bỏ nguyên câu chứa số liệu lạ hoặc chỉ hướng đông tây nam bắc (model hay đọc ngược).
+
+    Trả về (văn bản, số câu đã bỏ).
+    """
     gone, out = 0, []
     for line in text.split("\n"):
         keep = []
         for s in re.split(r"(?<=[.!?])\s+(?=[A-ZÀ-ỸĐ\"“])", line):
-            if strange_facts(s, allowed):
+            if strange_facts(s, allowed) or HEADING_WAY.search(s):
                 gone += 1
             else:
                 keep.append(s)
@@ -215,13 +222,23 @@ Tìm tư liệu cho bài mới.
         self.dropped += a + b
         return re.sub(r"\n{3,}", "\n\n", text).strip()
 
+    def ask_reader(self):
+        """Điều người tìm cần biết, hỏi khi model chưa thấy tư liệu. Dùng để lập dàn ý và để chấm."""
+        d = self.ask_json(f"""Một người gõ Google "{self.row['keyword']}" rồi mở bài "{self.row['title']}".
+Viết 5 câu hỏi cụ thể mà người đó cần bài trả lời, câu quan trọng nhất đứng đầu. Bám đúng tiêu đề, mỗi câu dưới 18 từ.""",
+                          260, obj(cau_hoi=arr(STR, 5, 5)), "Bạn hiểu rõ người tìm kiếm ở Việt Nam muốn gì.", 0.2)
+        self.questions = d["cau_hoi"]
+
     def plan(self):
         section = obj(tieu_de=STR, y=arr(STR, 3, 3), dang={"type": "string", "enum": ["doan", "danh_sach"]})
+        asked = "\n".join(f"- {q}" for q in self.questions)
         self.outline = self.ask_json(f"""{self.brief()}
+Người đọc cần biết:
+{asked}
 
 Lập dàn ý cho bài.
 - y_dinh: người gõ từ khóa này rồi mở bài này muốn biết điều gì, một câu.
-- muc: {SECTIONS} mục theo thứ tự người đọc cần. Mục đầu trả lời đúng điều người đọc hỏi. Mỗi mục một chuyện riêng, không mục nào nói lại chuyện của mục khác. Ít nhất 2 mục theo góc viết riêng. Tiêu đề 4–12 từ, cụ thể, không đánh số. Không có mục mở bài, kết luận, hỏi đáp hay chọn xe thuê.
+- muc: {SECTIONS} mục theo thứ tự người đọc cần. Mỗi câu hỏi ở trên có một mục trả lời thẳng, câu quan trọng nhất ở mục đầu; các mục còn lại theo góc viết riêng. Đọc tên mục phải thấy liên quan trực tiếp tới tiêu đề bài: không có mục giới thiệu địa lý, lịch sử, định nghĩa chung. Mỗi mục một chuyện riêng, không nói lại chuyện của mục khác. Tiêu đề 4–12 từ, cụ thể, không đánh số. Không có mục mở bài, kết luận, hỏi đáp hay chọn xe thuê.
 - y: 3 ý cho mục đó, mỗi ý dưới 14 từ, là một điều làm được hoặc một sự thật lấy từ TƯ LIỆU, không phải lời khuyên chung.
 - dang: danh_sach cho nhiều nhất 2 mục hợp liệt kê, còn lại doan.""",
                                       1500, obj(y_dinh=STR, muc=arr(section, SECTIONS, SECTIONS)), heat=0.4)
@@ -259,7 +276,7 @@ Các ý phải có: {'; '.join(m['y'])}.
 
     def faq(self):
         item = obj(hoi=STR, dap=STR)
-        d = self.ask_json(self.context + "Viết 5 câu hỏi người đọc hay hỏi thêm mà bài chưa nói kỹ, câu hỏi ngắn và tự nhiên. Mỗi câu trả lời 30–50 từ, trả lời ngay ở câu đầu.",
+        d = self.ask_json(self.context + "Viết 5 câu hỏi người đọc hay hỏi thêm mà dàn ý chưa có, bám đúng tiêu đề bài, câu hỏi ngắn và tự nhiên. Mỗi câu trả lời 30–50 từ, trả lời ngay ở câu đầu.",
                           900, obj(hoi_dap=arr(item, 5, 5)))
         out = []
         for q in d["hoi_dap"]:
@@ -325,6 +342,7 @@ Các ý phải có: {'; '.join(m['y'])}.
                 "category_links": {str(self.cat["id"]): self.cat["url"]} if self.cat else {}}
 
     def write(self, log=lambda s: None):
+        self.ask_reader()
         self.research(); log(f"tư liệu: {len(self.sources)} trang Wikipedia, {len(self.posts)} bài trên web")
         self.plan(); log("dàn ý xong")
         self.head(); log("đầu bài xong")

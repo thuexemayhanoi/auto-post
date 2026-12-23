@@ -61,14 +61,6 @@ def repeated(text):
     return twin / max(1, len(sents))
 
 
-def reader_questions(ask, article):
-    """Điều người tìm cần biết, hỏi trước và không cho model xem bài."""
-    d = ask(f"""Một người gõ Google "{article['focus_keyword']}" rồi mở bài "{article['title']}".
-Viết 5 câu hỏi cụ thể mà người đó cần bài trả lời, câu quan trọng nhất đứng đầu. Bám đúng tiêu đề, mỗi câu dưới 18 từ.""",
-            260, obj(cau_hoi=arr(STR, 5, 5)), "Bạn hiểu rõ người tìm kiếm ở Việt Nam muốn gì.", 0.2)
-    return d["cau_hoi"]
-
-
 def review(ask, article, headings, questions):
     """Trả về (bản chấm cho cổng, danh sách mục yếu [(số thứ tự, lý do)]).
 

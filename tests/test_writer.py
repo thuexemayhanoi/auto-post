@@ -121,7 +121,7 @@ class WriterTest(unittest.TestCase):
     def judge(self, honest=True, **change):
         self.w.llm.honest = honest
         article = {**self.article, **change}
-        return judge.review(self.w.ask_json, article, [m["tieu_de"] for m in self.w.outline["muc"]], judge.reader_questions(self.w.ask_json, article))
+        return judge.review(self.w.ask_json, article, [m["tieu_de"] for m in self.w.outline["muc"]], self.w.questions)
 
     def test_judge_is_capped_and_ignores_unproven_critical(self):
         before = FakeLLM.forced
@@ -175,6 +175,10 @@ class FactTest(unittest.TestCase):
     def test_copied_sentences_are_dropped(self):
         src = "Bánh gai là một loại bánh ngọt truyền thống của Việt Nam, màu đen."
         self.assertEqual(drop_copied("Bánh gai là một loại bánh ngọt truyền thống của Việt Nam. Vỏ bánh màu đen.", src), ("Vỏ bánh màu đen.", 1))
+
+    def test_compass_directions_are_dropped(self):
+        self.assertEqual(drop_strange("Chạy về phía tây là tới. Chợ mở buổi sáng.", ""), ("Chợ mở buổi sáng.", 1))
+        self.assertEqual(drop_strange("Đồ ăn miền Bắc ít cay.", "")[1], 0)
 
     def test_harmless_numbers_stay(self):
         self.assertEqual(strange_facts("Buộc 2 dây, dừng 3 lần, kiểm tra 4 góc.", ""), [])
