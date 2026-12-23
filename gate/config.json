@@ -1,0 +1,99 @@
+{
+  "site": "https://thuexemaynguyentu.com",
+  "settings": {
+    "mode": "strict",
+    "threshold": 85,
+    "expected_language": "vi",
+    "hub_urls": [
+      "https://thuexemaynguyentu.com/bo-suu-tap/bang-gia/"
+    ]
+  },
+  "business": {
+    "brand": "Cho Thuê Xe Máy Nguyễn Tú",
+    "phones": [
+      "0942467674"
+    ],
+    "zalo": "0942467674",
+    "whatsapp": "0942467674",
+    "address": "112 Nguyễn Văn Cừ, Bồ Đề, Long Biên, Hà Nội",
+    "website": "https://thuexemaynguyentu.com/",
+    "open_time": "09:00",
+    "close_time": "21:00",
+    "prices": [
+      {
+        "vehicle": "Honda Wave",
+        "aliases": [
+          "Wave"
+        ],
+        "day": 150000,
+        "week": 700000,
+        "month": 900000,
+        "month_max": 1200000
+      },
+      {
+        "vehicle": "Honda Vision",
+        "aliases": [
+          "Vision"
+        ],
+        "day": 200000,
+        "week": 1000000,
+        "month": 1800000,
+        "month_max": 2000000
+      },
+      {
+        "vehicle": "Honda Air Blade",
+        "aliases": [
+          "Air Blade"
+        ],
+        "day": 200000,
+        "week": 1000000,
+        "month": 1500000,
+        "month_max": 0
+      },
+      {
+        "vehicle": "Honda Click",
+        "aliases": [
+          "Click",
+          "Yamaha Mio",
+          "Mio"
+        ],
+        "day": 150000,
+        "week": 700000,
+        "month": 900000,
+        "month_max": 1200000
+      },
+      {
+        "vehicle": "Honda Lead 2011",
+        "aliases": [
+          "Honda Lead",
+          "Lead"
+        ],
+        "day": 150000,
+        "week": 700000,
+        "month": 1400000,
+        "month_max": 0
+      },
+      {
+        "vehicle": "Xe tay ga 50cc",
+        "aliases": [
+          "tay ga 50cc",
+          "xe 50cc"
+        ],
+        "day": 200000,
+        "week": 900000,
+        "month": 1800000,
+        "month_max": 0
+      },
+      {
+        "vehicle": "Xe máy điện",
+        "aliases": [
+          "Xe đạp điện"
+        ],
+        "day": 200000,
+        "week": 900000,
+        "month": 1800000,
+        "month_max": 0
+      }
+    ]
+  }
+}

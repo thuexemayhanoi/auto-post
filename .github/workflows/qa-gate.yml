@@ -1,0 +1,14 @@
+name: QA gate
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: php -v && php -m | grep -E '^(dom|mbstring|curl|intl)$'
+      - run: python3 -m unittest discover -s tests -v
