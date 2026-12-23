@@ -1,0 +1,17 @@
+name: Kiểm tra kết nối WordPress
+on:
+  push:
+    paths: ["wordpress/check_login.py", ".github/workflows/check-wordpress.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 wordpress/check_login.py
+        env:
+          WP_USER: ${{ secrets.WP_USER }}
+          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
