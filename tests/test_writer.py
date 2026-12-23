@@ -193,6 +193,14 @@ class FactTest(unittest.TestCase):
         self.assertEqual(drop_strange("Chạy về phía tây là tới. Chợ mở buổi sáng.", ""), ("Chợ mở buổi sáng.", 1))
         self.assertEqual(drop_strange("Đồ ăn miền Bắc ít cay.", "")[1], 0)
 
+    def test_trade_mistakes_are_dropped(self):
+        for bad in ("Kiểm tra dây buộc trước khi vào đường cao tốc.", "Xe tay ga nên chuyển số sớm khi leo dốc.", "Điều kiện đườnggradient lớn.",
+                    "Việc tính kỹ quãng đường giúp bạn yên tâm hơn."):
+            self.assertEqual(drop_strange("Câu tốt. " + bad, ""), ("Câu tốt.", 1), bad)
+        for good in ("Xe máy bị cấm vào cao tốc nên đi quốc lộ.", "Xe tay ga không có số thấp để ghìm dốc.", "Xe số về số thấp còn xe tay ga thì giữ ga đều.",
+                     "Ghé Vietnamese House hoặc Nghiêng Coffee nghỉ chân.", "Buộc việc này trước khi đi."):
+            self.assertEqual(drop_strange(good, "")[1], 0, good)
+
     def test_harmless_numbers_stay(self):
         self.assertEqual(strange_facts("Buộc 2 dây, dừng 3 lần, kiểm tra 4 góc.", ""), [])
 

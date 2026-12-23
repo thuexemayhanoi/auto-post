@@ -10,6 +10,10 @@ jobs:
   viet:
     runs-on: ubuntu-latest
     timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      matrix:
+        so: [0, 1, 2]
     steps:
       - uses: actions/checkout@v4
       - run: pip install -q llama-cpp-python==0.3.38
@@ -17,5 +21,7 @@ jobs:
       - env:
           WP_USER: ${{ secrets.WP_USER }}
           WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
-        run: python3 -m writer.run --model "$RUNNER_TEMP/model.gguf" --bai tests/fixtures/bai-chay-thu.json --viet-lai --in-bai
+        run: |
+          jq '[.[${{ matrix.so }}]]' tests/fixtures/bai-chay-thu.json > "$RUNNER_TEMP/bai.json"
+          python3 -m writer.run --model "$RUNNER_TEMP/model.gguf" --bai "$RUNNER_TEMP/bai.json" --viet-lai --in-bai
 # chạy lại sau khi bỏ ép JSON

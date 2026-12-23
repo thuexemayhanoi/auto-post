@@ -40,5 +40,6 @@ jobs:
             if [ "$(jq -r '.inputs.luu' "$GITHUB_EVENT_PATH")" = "true" ]; then flags="--luu"; fi
             python3 -m writer.run --model "$RUNNER_TEMP/model.gguf" --bai "$RUNNER_TEMP/bai.json" $flags
           else
-            python3 -m writer.run --model "$RUNNER_TEMP/model.gguf" --bai tests/fixtures/bai-chay-thu.json --viet-lai --in-bai
+            jq '.[:1]' tests/fixtures/bai-chay-thu.json > "$RUNNER_TEMP/bai.json"
+            python3 -m writer.run --model "$RUNNER_TEMP/model.gguf" --bai "$RUNNER_TEMP/bai.json" --viet-lai --in-bai
           fi

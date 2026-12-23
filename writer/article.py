@@ -10,7 +10,7 @@ import re
 from writer.site import fold
 
 HUB = "https://thuexemaynguyentu.com/bo-suu-tap/bang-gia/"
-MIN_WORDS, SECTIONS = 1500, 7
+MIN_WORDS, SECTIONS = 1500, 8
 FILLER = re.compile(r"đảm bảo|trong suốt|hạn chế tối đa|tối ưu|giúp (?:bạn|cho|giữ|xe|người)|việc \w+ \w+[^.]{0,40} giúp|phù hợp với|đóng vai trò", re.I)
 RULES = """Bạn là biên tập viên tiếng Việt nhiều năm của một cửa hàng cho thuê xe máy ở Hà Nội. Bạn viết cho người sắp tự chạy xe máy đi chơi, không phải người chở hàng thuê.
 CÁCH VIẾT
@@ -24,6 +24,11 @@ SỰ THẬT
 - Không tự nhận đã đi hay đã thử, không kể chuyện khách.
 - Không chỉ hướng đông, tây, nam, bắc và không tả đường đi nếu TƯ LIỆU không nói rõ đường nào.
 - Không nhắc giá thuê xe, số điện thoại, đường link, điều luật hay mức phạt: hệ thống tự chèn. Xe người đọc đi là xe số hoặc tay ga phổ thông.
+KIẾN THỨC NGHỀ, KHÔNG ĐƯỢC VIẾT TRÁI
+- Xe máy bị cấm vào đường cao tốc. Mọi lộ trình đi quốc lộ, tỉnh lộ.
+- Xe tay ga không có số để chuyển. Chỉ xe số mới về số thấp khi lên dốc, xuống dốc.
+- Xe số phổ thông ăn ít xăng hơn tay ga, không phải vì bình to hơn.
+- Cửa hàng cho thuê xe chỉ ở Hà Nội, không có chi nhánh ở nơi đến.
 VÍ DỤ GIỌNG VĂN CẦN CÓ
 "Cốp tay ga nhìn rộng nhưng đáy cong, nên hộp vuông hay bị kênh. Đặt áo mưa xuống trước rồi mới để hộp lên trên, hộp sẽ nằm yên hơn. Đi được chừng mươi cây số thì tấp vào mở ra xem một lần, vì đồ thường xô ngay trong đoạn đầu chứ không phải cuối đường."
 "Hỏi người bán đúng hai điều: bánh làm hôm nào và để ngoài được mấy hôm. Nếu họ trả lời lưng chừng thì mua ít thôi, ăn thử trước đã."
@@ -80,8 +85,24 @@ def strange_facts(text, allowed):
 HEADING_WAY = re.compile(r"(?:về|theo|ở|nằm|sang|ra)\s+(?:phía|hướng)\s+(?:chính\s+)?(?:đông|tây|nam|bắc)\b", re.I)
 
 
+NO = r"không|cấm|tránh|đừng|chưa|khỏi|thay vì|quy định"
+WRONG = [
+    re.compile(rf"^(?!.*\b(?:{NO})\b).*cao tốc", re.I),  # nhắc cao tốc mà không nói là cấm hay tránh
+    re.compile(rf"^(?!.*\b(?:{NO})\b)(?!.*xe số).*(?:tay ga|xe ga).*(?:số thấp|(?:chuyển|sang|vào|trả|thay đổi) số)", re.I),
+]
+TAIL = re.compile(r"^(?:Việc|Cách|Điều)\b.*\b(?:giúp|đảm bảo|hạn chế|ngăn)", re.I)  # câu chỉ nhắc lại lợi ích của câu trước
+
+
+def wrong(sentence):
+    """Câu trái kiến thức nghề hoặc có từ dính nhau. Tên riêng nước ngoài không tính là từ dính."""
+    if any(w.search(sentence) for w in WRONG):
+        return True
+    # Âm tiết tiếng Việt dài nhất 7 chữ, có dấu mà dài hơn là từ dính.
+    return any(len(w) > 7 and not w.isascii() for w in re.findall(r"[^\W\d_]+", sentence))
+
+
 def drop_strange(text, allowed):
-    """Bỏ nguyên câu chứa số liệu lạ hoặc chỉ hướng đông tây nam bắc (model hay đọc ngược).
+    """Bỏ câu có số liệu lạ, câu chỉ hướng đông tây nam bắc (model hay đọc ngược), câu sai nghề và câu đệm.
 
     Trả về (văn bản, số câu đã bỏ).
     """
@@ -89,7 +110,7 @@ def drop_strange(text, allowed):
     for line in text.split("\n"):
         keep = []
         for s in re.split(r"(?<=[.!?])\s+(?=[A-ZÀ-ỸĐ\"“])", line):
-            if strange_facts(s, allowed) or HEADING_WAY.search(s):
+            if strange_facts(s, allowed) or HEADING_WAY.search(s) or wrong(s) or TAIL.search(re.sub(r"^\s*[-•]\s*", "", s)):
                 gone += 1
             else:
                 keep.append(s)
@@ -159,7 +180,7 @@ class Writer:
     def ask(self, task, limit, schema=None, system=None, heat=0.6):
         r = self.llm.create_chat_completion(
             [{"role": "system", "content": system or self.system}, {"role": "user", "content": task}],
-            max_tokens=limit, temperature=heat, top_p=0.95, repeat_penalty=1.05,
+            max_tokens=limit, temperature=heat, top_p=0.95, repeat_penalty=1.0,
             **({"response_format": {"type": "json_object", "schema": schema}} if schema else {}))
         return r["choices"][0]["message"]["content"]
 
@@ -267,10 +288,10 @@ Lập dàn ý cho bài.
     def section(self, i, advice="", again=False):
         m = self.outline["muc"][i]
         form = ("Mở bằng một câu, rồi 4–6 dòng bắt đầu bằng \"- \", mỗi dòng một hai câu trọn ý nói rõ làm gì và vì sao."
-                if m["dang"] == "danh_sach" else "Viết 2–3 đoạn văn, mỗi đoạn 50–90 từ.")
+                if m["dang"] == "danh_sach" else "Viết 3 đoạn văn, mỗi đoạn 60–90 từ.")
         text = clean(self.ask(self.context + f"""Viết mục {i + 1}: "{m['tieu_de']}".
 Các ý phải có: {'; '.join(m['y'])}.
-{form} Tổng khoảng 190 từ. Các đoạn cách nhau một dòng trống. Không ghi lại tiêu đề, không nói sang mục khác.{advice}""", 520))
+{form} Tổng khoảng 220 từ. Các đoạn cách nhau một dòng trống. Không ghi lại tiêu đề, không nói sang mục khác.{advice}""", 620))
         text = re.sub(r"[^.!?:\"”)\n]+$", "", text)  # câu cuối bị cắt vì hết lượt
         before = self.dropped
         text = self.tidy(text)

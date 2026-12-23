@@ -17,5 +17,43 @@
   "note": "",
   "cta": true,
   "wp_id": ""
+ },
+ {
+  "id": "THU-2",
+  "status": "TODO",
+  "lang": "vi",
+  "title": "Hành lý đi Hà Giang bằng tay ga: để đồ ở đâu cho gọn",
+  "keyword": "hành lý tay ga",
+  "entity": "hành lý",
+  "slug": "thu-hanh-ly-di-ha-giang-bang-tay-ga",
+  "category": 253,
+  "region": "Miền Bắc",
+  "province": "Tuyên Quang",
+  "old_name": "Hà Giang",
+  "silo": "Hà Giang",
+  "topic": "Đồ mang theo",
+  "angle": "cốp nhỏ, sàn để chân, không che đèn sau",
+  "note": "",
+  "cta": true,
+  "wp_id": ""
+ },
+ {
+  "id": "THU-3",
+  "status": "TODO",
+  "lang": "vi",
+  "title": "Mũ bảo hiểm đi Hà Giang: nửa đầu hay cả đầu",
+  "keyword": "mũ bảo hiểm đi phượt",
+  "entity": "mũ bảo hiểm",
+  "slug": "thu-mu-bao-hiem-di-ha-giang",
+  "category": 253,
+  "region": "Miền Bắc",
+  "province": "Tuyên Quang",
+  "old_name": "Hà Giang",
+  "silo": "Hà Giang",
+  "topic": "Đồ mang theo",
+  "angle": "gió lạnh, mưa, tầm nhìn khi đổ đèo",
+  "note": "",
+  "cta": true,
+  "wp_id": ""
  }
 ]
