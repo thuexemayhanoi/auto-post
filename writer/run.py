@@ -45,10 +45,10 @@ def produce(row, model, business, posts, log):
     """Viết rồi chấm, tối đa 3 vòng. Trả về (bài, báo cáo cuối, lịch sử điểm)."""
     w = Writer(model, row, site.nearby(row, posts), site.category(row["category"]), business, sources.wiki, site.body)
     article, history = w.write(log), []
-    questions = judge.reader_questions(w.ask, article)
+    questions = judge.reader_questions(w.ask_json, article)
     for n in range(1, ROUNDS + 1):
         base = gate(article)
-        review, weak, missed = judge.review(w.ask, article, [m["tieu_de"] for m in w.outline["muc"]], questions)
+        review, weak, missed = judge.review(w.ask_json, article, [m["tieu_de"] for m in w.outline["muc"]], questions)
         report = gate(article, {**review, "hash": base["hash"]})
         history.append(report["score"])
         log(f"vòng {n}: {report['score']} điểm, {words(article['content'])} từ, lỗi {codes(report) or 'không'}")

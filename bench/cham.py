@@ -33,6 +33,6 @@ for arg in sys.argv[2:]:
         a["focus_keyword"], a["title"] = "thuê xe điện ở Hà Nội", "Thuê xe điện ở Hà Nội: giá, pin và chỗ sạc"
     t = time.time()
     heads = [html.unescape(re.sub(r"<[^>]+>", "", h)) for h in re.findall(r"<h2[^>]*>(.*?)</h2>", a["content"], re.S)]
-    asked = judge.reader_questions(w.ask, a)
-    rv, weak, missed = judge.review(w.ask, a, heads, asked)
+    asked = judge.reader_questions(w.ask_json, a)
+    rv, weak, missed = judge.review(w.ask_json, a, heads, asked)
     print(f"== {arg}: {sum(rv['scores'].values())}/56 sau {time.time() - t:.0f} giây\n{json.dumps(rv, ensure_ascii=False)}\nhỏi: {asked}\nyếu: {weak}", flush=True)

@@ -2,7 +2,6 @@
 
 Model chấm phần đọc hiểu; code đặt trần cho những gì đếm được, vì model hay chấm nương tay.
 """
-import json
 import re
 
 from writer.article import FILLER, STR, arr, obj, words
@@ -78,7 +77,7 @@ def review(ask, article, headings, questions):
     """
     score = {"type": "number", "minimum": 0, "maximum": 10}
     keys = ["content_quality", "uniqueness", "semantic", "eeat", "title", "meta"]
-    answer = obj(cau=STR, trich=STR, muc={"type": "string", "enum": ["khong", "mot_phan", "du"]})
+    answer = obj(cau={"type": "integer"}, trich=STR, muc={"type": "string", "enum": ["khong", "mot_phan", "du"]})
     schema = obj(tra_loi=arr(answer, 5, 5), loi=arr(STR, 2, 4),
                  muc_yeu=arr(obj(tieu_de=STR, vi_sao=STR), 1, 3),
                  loi_nang=arr(obj(ma={"type": "string", "enum": CODES}, trich=STR), 0, 2),
@@ -103,10 +102,7 @@ Chấm bài trên.
 - muc_yeu: 1–3 mục (chép đúng tiêu đề sau dấu ##) nên viết lại nhất và vì sao, dưới 25 từ.
 - loi_nang: chỉ ghi khi thật sự có, kèm câu trích nguyên văn: FABRICATED_LEGAL (nêu điều luật, mức phạt không có nguồn), COPIED_CONTENT, WRONG_LANGUAGE. Không có thì để trống.
 - diem, mỗi tiêu chí thang 0–10: content_quality (hữu ích, chính xác, cụ thể, không văn mẫu), uniqueness (góc riêng), semantic (đủ ý liên quan tới từ khóa), eeat (hiểu biết thật, nói rõ điều chưa chắc), title và meta (đúng bài, đúng từ khóa, đáng bấm)."""
-    try:
-        d = ask(task, 1100, schema, SYSTEM, 0.1)
-    except json.JSONDecodeError:
-        d = ask(task, 1600, schema, SYSTEM, 0.3)
+    d = ask(task, 1200, schema, SYSTEM, 0.1)
 
     body = fold(text)
     worth = {"du": 1, "mot_phan": 0.5, "khong": 0}

@@ -33,6 +33,32 @@ arr = lambda item, lo, hi: {"type": "array", "items": item, "minItems": lo, "max
 STR = {"type": "string"}
 
 
+def sample(schema):
+    """Mẫu JSON cho model nhìn theo."""
+    kind = schema["type"]
+    if kind == "object":
+        return "{" + ", ".join(f'"{k}": {sample(v)}' for k, v in schema["properties"].items()) + "}"
+    if kind == "array":
+        lo, hi = schema["minItems"], schema["maxItems"]
+        return f"[{sample(schema['items'])}, ... {lo if lo == hi else f'{lo} đến {hi}'} phần tử]"
+    return '"' + "|".join(schema.get("enum", ["..."])) + '"' if kind == "string" else "0"
+
+
+def fits(data, schema):
+    """Dữ liệu có đúng mẫu không. Mảng dài quá thì cắt bớt."""
+    kind = schema["type"]
+    if kind == "object":
+        return isinstance(data, dict) and all(k in data and fits(data[k], v) for k, v in schema["properties"].items())
+    if kind == "array":
+        if not isinstance(data, list) or len(data) < schema["minItems"]:
+            return False
+        del data[schema["maxItems"]:]
+        return all(fits(x, schema["items"]) for x in data)
+    if kind == "string":
+        return isinstance(data, str) and data in schema.get("enum", [data])
+    return isinstance(data, (int, float)) and schema.get("minimum", data) <= data <= schema.get("maximum", data)
+
+
 def words(text):
     return len(re.sub(r"<[^>]+>", " ", text).split())
 
@@ -118,7 +144,7 @@ class Writer:
         """posts: bài trên web gần chủ đề; read: hàm lấy nội dung một bài; wiki: hàm mở trang Wikipedia."""
         self.llm, self.row, self.near, self.cat, self.business, self.wiki, self.read = llm, row, posts, cat, business, wiki, read
         self.posts = []
-        self.dropped = 0
+        self.dropped = self.forced = 0
         self.sources = []
 
     # ---------- gọi model ----------
@@ -128,15 +154,24 @@ class Writer:
             [{"role": "system", "content": system or self.system}, {"role": "user", "content": task}],
             max_tokens=limit, temperature=heat, top_p=0.95, repeat_penalty=1.05,
             **({"response_format": {"type": "json_object", "schema": schema}} if schema else {}))
-        text = r["choices"][0]["message"]["content"]
-        return json.loads(text) if schema else clean(text)
+        return r["choices"][0]["message"]["content"]
 
-    def ask_json(self, task, limit, schema, heat=0.6):
-        """JSON có thể bị cắt giữa chừng: thử lại một lần."""
+    def ask_json(self, task, limit, schema, system=None, heat=0.6):
+        """Để model tự viết JSON rồi kiểm tra; sai mới ép theo schema, vì ép chậm gấp ba."""
+        text = self.ask(f"{task}\n\nChỉ trả về JSON đúng mẫu này, không thêm chữ nào khác:\n{sample(schema)}", limit, None, system, heat)
         try:
-            return self.ask(task, limit, schema, heat=heat)
-        except json.JSONDecodeError:
-            return self.ask(task, limit, schema, heat=heat)
+            data = json.loads(text[text.index("{"):text.rindex("}") + 1])
+            if fits(data, schema):
+                return data
+        except ValueError:
+            pass
+        self.forced += 1
+        for size in (limit, limit * 3 // 2):
+            try:
+                return json.loads(self.ask(task, size, schema, system, heat))
+            except ValueError:
+                continue
+        raise RuntimeError("model không trả được JSON đúng mẫu")
 
     # ---------- chuẩn bị ----------
 
@@ -216,9 +251,9 @@ Lập dàn ý cho bài.
         m = self.outline["muc"][i]
         form = ("Mở bằng một câu, rồi 4–6 dòng bắt đầu bằng \"- \", mỗi dòng một hai câu trọn ý nói rõ làm gì và vì sao."
                 if m["dang"] == "danh_sach" else "Viết 2–3 đoạn văn, mỗi đoạn 50–90 từ.")
-        text = self.ask(self.context + f"""Viết mục {i + 1}: "{m['tieu_de']}".
+        text = clean(self.ask(self.context + f"""Viết mục {i + 1}: "{m['tieu_de']}".
 Các ý phải có: {'; '.join(m['y'])}.
-{form} Tổng khoảng 190 từ. Các đoạn cách nhau một dòng trống. Không ghi lại tiêu đề, không nói sang mục khác.{advice}""", 520)
+{form} Tổng khoảng 190 từ. Các đoạn cách nhau một dòng trống. Không ghi lại tiêu đề, không nói sang mục khác.{advice}""", 520))
         text = re.sub(r"[^.!?:\"”)\n]+$", "", text)  # câu cuối bị cắt vì hết lượt
         return self.tidy(text)
 
@@ -297,7 +332,7 @@ Các ý phải có: {'; '.join(m['y'])}.
         for i in range(len(self.outline["muc"])):
             self.body.append(self.section(i)); log(f"mục {i + 1}/{len(self.outline['muc'])}: {words(self.body[-1])} từ")
         self.note = self.ride_note() if self.row["cta"] else ""
-        self.qa = self.faq(); log(f"hỏi đáp: {len(self.qa)} câu, đã bỏ {self.dropped} câu có số liệu lạ hoặc chép nguyên")
+        self.qa = self.faq(); log(f"hỏi đáp: {len(self.qa)} câu, đã bỏ {self.dropped} câu có số liệu lạ hoặc chép nguyên, ép JSON {self.forced} lần")
         return self.build()
 
     def stale(self):

@@ -29,17 +29,24 @@ def prose(seed, n):
 
 class FakeLLM:
     calls = 0
+    forced = 0
+    broken = False  # trả JSON hỏng khi không bị ép
     honest = True  # trích câu có thật trong bài, hay bịa câu trích
 
     def create_chat_completion(self, messages, response_format=None, **kw):
         FakeLLM.calls += 1
         task = messages[-1]["content"]
-        if not response_format:
+        asks_json = "Chỉ trả về JSON" in task
+        FakeLLM.forced += bool(response_format)
+        if asks_json and self.broken:
+            text = "Đây là kết quả: {hỏng"
+        elif not response_format and not asks_json:
             text = "\n\n".join(prose(FakeLLM.calls * 3 + j, 72) for j in range(3))
         else:
-            props = response_format["schema"]["properties"]
+            mau = task[task.rindex("\n{") + 1:] if asks_json else ""
+            props = {k: 1 for k in ("trang", "vi_sao", "muc", "seo_title", "cau_hoi", "hoi_dap") if f'"{k}": ' in mau and '"diem"' not in mau} if asks_json else response_format["schema"]["properties"]
             if "trang" in props:
-                d = {"bai": [2, 1, 2, 99, 3], "trang": ["Xăng"] * 4}
+                d = {"bai": [2, 1, 99, 3], "trang": ["Xăng"] * 4}
             elif "vi_sao" in props:
                 d = {"xe": "xe_so", "vi_sao": "Chuyến này nên chọn xe số vì bình xăng dễ đoán và máy khỏe. Khi nhận xe hãy nhờ người giao chỉ kim xăng."}
             elif "muc" in props:
@@ -53,12 +60,12 @@ class FakeLLM:
             elif "hoi_dap" in props:
                 d = {"hoi_dap": [{"hoi": f"Câu hỏi {NOUNS[i]} là gì?", "dap": prose(50 + i, 36)} for i in range(5)]}
             else:
-                keys = props["diem"]["properties"]
+                keys = ["content_quality", "uniqueness", "semantic", "eeat", "title", "meta"]
                 real = [l for l in task.split("\n") if len(l.split()) > 20 and l.endswith(".")]
-                d = {"tra_loi": [{"cau": str(i), "muc": "du", "trich": real[i].split(". ")[0] if self.honest else f"câu số {i} này nghe rất hợp lý nhưng không có"} for i in range(5)],
+                d = {"tra_loi": [{"cau": i + 1, "muc": "du", "trich": real[i].split(". ")[0] if self.honest else f"câu số {i} này nghe rất hợp lý nhưng không có"} for i in range(5)],
                      "loi": ["x", "y"], "muc_yeu": [{"tieu_de": "## Mục bình cần xem trước", "vi_sao": "chung chung"}],
                      "loi_nang": [{"ma": "FABRICATED_LEGAL", "trich": "câu này không hề có trong bài viết"}], "diem": {k: 10 for k in keys}}
-            text = json.dumps(d, ensure_ascii=False)
+            text = "```json\n" + json.dumps(d, ensure_ascii=False) + "\n```" if asks_json else json.dumps(d, ensure_ascii=False)
         return {"choices": [{"message": {"content": text}}]}
 
 
@@ -80,6 +87,16 @@ class WriterTest(unittest.TestCase):
 
     def test_title_and_slug_come_from_matrix(self):
         self.assertEqual((self.article["title"], self.article["slug"]), (ROW["title"], ROW["slug"]))
+
+    def test_bad_json_falls_back_to_schema(self):
+        llm = FakeLLM()
+        w = Writer(llm, ROW, POSTS, CAT, BUSINESS, lambda t: [])
+        w.write()
+        self.assertEqual(w.forced, 0)
+        llm.broken = True
+        w = Writer(llm, ROW, POSTS, CAT, BUSINESS, lambda t: [])
+        self.assertIn("Câu hỏi thường gặp", w.write()["content"])
+        self.assertGreater(w.forced, 3)
 
     def test_model_picks_related_posts_and_other_places_lose_numbers(self):
         self.assertEqual([p["slug"] for p in self.w.posts], ["bai-b", "bai-a", "bai-c"])
@@ -104,10 +121,12 @@ class WriterTest(unittest.TestCase):
     def judge(self, honest=True, **change):
         self.w.llm.honest = honest
         article = {**self.article, **change}
-        return judge.review(self.w.ask, article, [m["tieu_de"] for m in self.w.outline["muc"]], judge.reader_questions(self.w.ask, article))
+        return judge.review(self.w.ask_json, article, [m["tieu_de"] for m in self.w.outline["muc"]], judge.reader_questions(self.w.ask_json, article))
 
     def test_judge_is_capped_and_ignores_unproven_critical(self):
+        before = FakeLLM.forced
         rv, weak, missed = self.judge()
+        self.assertEqual(FakeLLM.forced, before)
         self.assertEqual((rv["critical"], missed), ([], []))
         self.assertEqual(rv["scores"]["search_intent"], 9)
         self.assertLessEqual(rv["scores"]["eeat"], 8)
