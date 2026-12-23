@@ -13,7 +13,7 @@ import urllib.request
 from wordpress.check_login import SITE, NoRedirect
 
 
-def api(path, data=None, auth=False, tries=3, **params):
+def api(path, data=None, auth=False, tries=5, **params):
     url = f"{SITE}/wp-json/{path}" + (f"?{urllib.parse.urlencode(params, doseq=True)}" if params else "")
     head = {"User-Agent": "Mozilla/5.0 (compatible; auto-post/1.0)"}
     if auth:
@@ -24,7 +24,7 @@ def api(path, data=None, auth=False, tries=3, **params):
         body, head["Content-Type"], tries = json.dumps(data).encode(), "application/json", 1  # không gửi lại lệnh ghi
     for i in range(tries):
         try:
-            with urllib.request.build_opener(NoRedirect).open(urllib.request.Request(url, body, head), timeout=90) as r:
+            with urllib.request.build_opener(NoRedirect).open(urllib.request.Request(url, body, head), timeout=60) as r:
                 return json.load(r), r.headers
         except urllib.error.HTTPError as e:
             if e.code < 500 and e.code != 429 or i == tries - 1:
@@ -33,7 +33,7 @@ def api(path, data=None, auth=False, tries=3, **params):
         except (urllib.error.URLError, TimeoutError):
             if i == tries - 1:
                 raise RuntimeError(f"Không gọi được WordPress ở {path.split('?')[0]}") from None
-        time.sleep(5 * (i + 1))
+        time.sleep(10 * 2 ** i)
 
 
 def fold(s):
@@ -95,9 +95,19 @@ def category(cid):
 
 def save_draft(article):
     """Lưu bài mới ở trạng thái nháp, kèm từ khóa, SEO title và meta."""
-    r, _ = api("wp/v2/posts", auth=True, data={
-        "status": "draft", "title": article["title"], "slug": article["slug"], "content": article["content"],
-        "excerpt": article["meta_description"], "categories": article["category_ids"],
-        "meta": {"_yoast_wpseo_focuskw": article["focus_keyword"], "_yoast_wpseo_title": article["seo_title"],
-                 "_yoast_wpseo_metadesc": article["meta_description"]}})
-    return r["id"]
+    data = {"status": "draft", "title": article["title"], "slug": article["slug"], "content": article["content"],
+            "excerpt": article["meta_description"], "categories": article["category_ids"],
+            "meta": {"_yoast_wpseo_focuskw": article["focus_keyword"], "_yoast_wpseo_title": article["seo_title"],
+                     "_yoast_wpseo_metadesc": article["meta_description"]}}
+    for wait in (30, 120, 0):
+        try:
+            return api("wp/v2/posts", auth=True, data=data)[0]["id"]
+        except RuntimeError:
+            # Mất kết nối có thể xảy ra sau khi web đã lưu: hỏi lại trước khi gửi lần nữa.
+            rows, _ = api("wp/v2/posts", auth=True, context="edit", status="draft", per_page=20, _fields="id,title.raw")
+            for r in rows:
+                if r["title"]["raw"] == article["title"]:
+                    return r["id"]
+            if not wait:
+                raise
+        time.sleep(wait)

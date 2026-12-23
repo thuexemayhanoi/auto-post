@@ -45,9 +45,10 @@ def produce(row, model, business, log):
     """Viết rồi chấm, tối đa 3 vòng. Trả về (bài, báo cáo cuối, lịch sử điểm)."""
     w = Writer(model, row, site.related(row), site.category(row["category"]), business, sources.wiki)
     article, history = w.write(log), []
+    questions = judge.reader_questions(w.ask, article)
     for n in range(1, ROUNDS + 1):
         base = gate(article)
-        review, weak = judge.review(w.ask, article, [m["tieu_de"] for m in w.outline["muc"]])
+        review, weak, missed = judge.review(w.ask, article, [m["tieu_de"] for m in w.outline["muc"]], questions)
         report = gate(article, {**review, "hash": base["hash"]})
         history.append(report["score"])
         log(f"vòng {n}: {report['score']} điểm, {words(article['content'])} từ, lỗi {codes(report) or 'không'}")
@@ -56,7 +57,7 @@ def produce(row, model, business, log):
         if n < ROUNDS:
             short = sorted(range(len(w.body)), key=lambda i: words(w.body[i]))
             weak = weak or [(short[0], "quá ngắn và chung chung.")]
-            article = w.revise(weak)
+            article = w.revise(weak, missed)
     return article, report, history, review
 
 

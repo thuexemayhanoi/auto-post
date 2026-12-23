@@ -251,8 +251,11 @@ Các ý phải có: {'; '.join(m['y'])}.
         self.qa = self.faq(); log(f"hỏi đáp: {len(self.qa)} câu, bỏ {self.dropped} câu có số liệu lạ")
         return self.build()
 
-    def revise(self, weak):
-        """Viết lại các mục bị chê, tối đa 3 mục mỗi vòng."""
-        for i, why in weak[:3]:
-            self.body[i] = self.section(i, f"\nBản trước bị chê: {why} Hãy viết lại cho khác hẳn và sửa đúng điểm đó.")
+    def revise(self, weak, missed=()):
+        """Viết lại các mục bị chê, tối đa 3 mục mỗi vòng. Câu hỏi bài chưa trả lời được giao cho các mục đó."""
+        weak = weak[:3]
+        for n, (i, why) in enumerate(weak):
+            need = "; ".join(missed[n::len(weak)])
+            self.body[i] = self.section(i, f"\nBản trước bị chê: {why} Hãy viết lại cho khác hẳn và sửa đúng điểm đó." +
+                                        (f" Trong mục này phải trả lời rõ: {need}" if need else ""))
         return self.build()

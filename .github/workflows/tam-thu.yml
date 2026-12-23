@@ -7,24 +7,13 @@ permissions:
 env:
   MODEL_URL: https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/resolve/29d097773436b69ff9feafd636ab4cf873786537/gemma-4-12b-it-qat-q4_0.gguf
 jobs:
-  viet:
-    runs-on: ubuntu-latest
-    timeout-minutes: 150
-    steps:
-      - uses: actions/checkout@v4
-      - run: pip install -q llama-cpp-python==0.3.38
-      - run: curl -sfL --retry 3 -o "$RUNNER_TEMP/model.gguf" "$MODEL_URL"
-      - env:
-          WP_USER: ${{ secrets.WP_USER }}
-          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
-        run: python3 -m writer.run --model "$RUNNER_TEMP/model.gguf" --bai tests/fixtures/bai-chay-thu.json --viet-lai --in-bai
   cham:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        bai: ["11554 vo-nghia:11554", "11637 lac-de:11637", "11611 sao-rong:11611"]
+        bai: ["11554", "11637", "lac-de:11637", "sao-rong:11611", "vo-nghia:11554"]
     steps:
       - uses: actions/checkout@v4
       - run: pip install -q llama-cpp-python==0.3.38

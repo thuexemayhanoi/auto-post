@@ -52,37 +52,87 @@ def caps(article):
     return top
 
 
-def review(ask, article, headings):
-    """Trả về (bản chấm cho cổng, danh sách mục yếu [(số thứ tự, lý do)])."""
+CLICHE = re.compile(r"tuyệt vời|lý tưởng|không thể bỏ (?:qua|lỡ)|trọn vẹn|đáng nhớ|khó quên|không thể nào quên|kỷ niệm|điểm nhấn|hãy cùng|khám phá|vô cùng|đóng vai trò quan trọng|không chỉ [^.]{3,60} mà còn", re.I)
+
+
+def repeated(text):
+    """Tỉ lệ câu gần trùng với một câu khác trong bài."""
+    sents = [set(fold(s).split()) for s in re.split(r"(?<=[.!?])\s+|\n+", text) if len(s.split()) >= 8]
+    twin = sum(any(i != j and len(a & b) / len(a | b) >= 0.6 for j, b in enumerate(sents)) for i, a in enumerate(sents))
+    return twin / max(1, len(sents))
+
+
+def reader_questions(ask, article):
+    """Điều người tìm cần biết, hỏi trước và không cho model xem bài."""
+    d = ask(f"""Một người gõ Google "{article['focus_keyword']}" rồi mở bài "{article['title']}".
+Viết 5 câu hỏi cụ thể mà người đó cần bài trả lời, câu quan trọng nhất đứng đầu. Bám đúng tiêu đề, mỗi câu dưới 18 từ.""",
+            260, obj(cau_hoi=arr(STR, 5, 5)), "Bạn hiểu rõ người tìm kiếm ở Việt Nam muốn gì.", 0.2)
+    return d["cau_hoi"]
+
+
+def review(ask, article, headings, questions):
+    """Trả về (bản chấm cho cổng, danh sách mục yếu [(số thứ tự, lý do)]).
+
+    Điểm search intent không do model cho: model phải trích câu trong bài trả lời từng câu hỏi,
+    code kiểm tra câu trích có thật rồi mới tính điểm.
+    """
     score = {"type": "number", "minimum": 0, "maximum": 10}
-    keys = ["search_intent", "content_quality", "uniqueness", "semantic", "eeat", "title", "meta"]
-    schema = obj(uu_diem=STR, loi=arr(STR, 2, 5),
+    keys = ["content_quality", "uniqueness", "semantic", "eeat", "title", "meta"]
+    answer = obj(cau=STR, trich=STR, muc={"type": "string", "enum": ["khong", "mot_phan", "du"]})
+    schema = obj(tra_loi=arr(answer, 5, 5), loi=arr(STR, 2, 4),
                  muc_yeu=arr(obj(tieu_de=STR, vi_sao=STR), 1, 3),
                  loi_nang=arr(obj(ma={"type": "string", "enum": CODES}, trich=STR), 0, 2),
                  diem=obj(**{k: score for k in keys}))
-    task = f"""TỪ KHÓA: {article['focus_keyword']}
+    text = plain(article["content"])
+    ask_list = "\n".join(f"{i}. {q}" for i, q in enumerate(questions, 1))
+    task = f"""BÀI VIẾT
+{text}
+
+HẾT BÀI.
+TỪ KHÓA: {article['focus_keyword']}
 SEO TITLE: {article['seo_title']}
 META: {article['meta_description']}
 TIÊU ĐỀ BÀI: {article['title']}
 
-BÀI VIẾT
-{plain(article['content'])}
+NGƯỜI ĐỌC CẦN BIẾT
+{ask_list}
 
-HẾT BÀI. Chấm bài trên.
-- uu_diem: một câu. loi: 2–5 lỗi cụ thể, nêu đúng chỗ.
-- muc_yeu: 1–3 mục (chép đúng tiêu đề sau dấu ##) nên viết lại nhất và vì sao.
+Chấm bài trên.
+- tra_loi: lần lượt từng câu hỏi. cau: số thứ tự. trich: chép nguyên văn MỘT câu trong bài trả lời câu hỏi đó, không sửa chữ nào; bài không trả lời thì để trống. muc: du nếu câu đó trả lời đúng và cụ thể, mot_phan nếu chỉ chạm tới, khong nếu bài nói chuyện khác.
+- loi: 2–4 lỗi cụ thể, mỗi lỗi dưới 25 từ.
+- muc_yeu: 1–3 mục (chép đúng tiêu đề sau dấu ##) nên viết lại nhất và vì sao, dưới 25 từ.
 - loi_nang: chỉ ghi khi thật sự có, kèm câu trích nguyên văn: FABRICATED_LEGAL (nêu điều luật, mức phạt không có nguồn), COPIED_CONTENT, WRONG_LANGUAGE. Không có thì để trống.
-- diem, mỗi tiêu chí thang 0–10: search_intent (đúng và đủ ý người tìm, trả lời ngay đầu bài), content_quality (hữu ích, chính xác, cụ thể, không văn mẫu), uniqueness (góc riêng), semantic (đủ ý liên quan), eeat (cho thấy hiểu biết thật, nói rõ điều chưa chắc), title, meta."""
+- diem, mỗi tiêu chí thang 0–10: content_quality (hữu ích, chính xác, cụ thể, không văn mẫu), uniqueness (góc riêng), semantic (đủ ý liên quan tới từ khóa), eeat (hiểu biết thật, nói rõ điều chưa chắc), title và meta (đúng bài, đúng từ khóa, đáng bấm)."""
     try:
-        d = ask(task, 900, schema, SYSTEM, 0.1)
+        d = ask(task, 1100, schema, SYSTEM, 0.1)
     except json.JSONDecodeError:
-        d = ask(task, 1300, schema, SYSTEM, 0.3)
+        d = ask(task, 1600, schema, SYSTEM, 0.3)
+
+    body = fold(text)
+    worth = {"du": 1, "mot_phan": 0.5, "khong": 0}
+    seen, hits = set(), []
+    for t in d["tra_loi"]:
+        quote = fold(t["trich"])
+        real = len(quote.split()) >= 6 and quote in body and quote not in seen
+        seen.add(quote)
+        hits.append(worth[t["muc"]] if real else 0)
+    # Câu quan trọng nhất nặng gấp đôi.
+    intent = 9 * (hits[0] * 2 + sum(hits[1:])) / 6
+
     top = caps(article)
+    bad = len(CLICHE.findall(text)) / max(1, len(text.split())) * 1000
+    twins = repeated(text)
+    top["content_quality"] = min(top["content_quality"], 4 if bad > 8 or twins > 0.3 else 6.5 if bad > 4 or twins > 0.12 else 9)
+    if intent < 4.5:  # lạc đề thì ý liên quan, độ hữu ích, title và meta cũng không còn đúng
+        for k in ("content_quality", "semantic", "title", "meta", "eeat"):
+            top[k] = min(top[k], MAX[k] / 2)
     got = {k: round(min(d["diem"][k] / 10 * MAX[k], top[k]) * 2) / 2 for k in keys}
+    got["search_intent"] = round(intent * 2) / 2
     got.update({k: float(top[k]) for k in ("internal_links", "aeo_geo", "cta")})
-    body = fold(plain(article["content"]))
     critical = [{"code": e["ma"], "evidence": e["trich"][:300]} for e in d["loi_nang"]
                 if len(e["trich"]) >= 20 and fold(e["trich"])[:60] in body]
     order = [fold(h) for h in headings]
     weak = [(order.index(fold(w["tieu_de"].lstrip("# "))), w["vi_sao"]) for w in d["muc_yeu"] if fold(w["tieu_de"].lstrip("# ")) in order]
-    return {"reviewer": "model", "scores": got, "critical": critical, "notes": "; ".join(d["loi"])[:600]}, weak
+    missed = [q for q, h in zip(questions, hits) if h < 1]
+    notes = f"cliché {bad:.1f}/1000, lặp {twins:.0%}, trả lời {hits}; " + "; ".join(d["loi"])
+    return {"reviewer": "model", "scores": got, "critical": critical, "notes": notes[:900]}, weak, missed

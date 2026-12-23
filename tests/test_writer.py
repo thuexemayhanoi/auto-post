@@ -29,6 +29,7 @@ def prose(seed, n):
 
 class FakeLLM:
     calls = 0
+    honest = True  # trích câu có thật trong bài, hay bịa câu trích
 
     def create_chat_completion(self, messages, response_format=None, **kw):
         FakeLLM.calls += 1
@@ -47,11 +48,15 @@ class FakeLLM:
                 d = {"seo_title": ["ngắn", "Đổ xăng dọc đường: khi nào nên dừng và xem gì trước"] * 2,
                      "meta": ["Đổ xăng dọc đường khi đi xe máy xa: cách canh bình, chọn cây xăng, việc cần xem trước khi đi và lúc nào nên dừng sớm. Xem ngay để chủ động."] * 4,
                      "tra_loi": "Đổ xăng dọc đường nên làm khi kim còn khoảng nửa bình. " + prose(5, 40)}
+            elif "cau_hoi" in props:
+                d = {"cau_hoi": [f"Câu {i}?" for i in range(5)]}
             elif "hoi_dap" in props:
                 d = {"hoi_dap": [{"hoi": f"Câu hỏi {NOUNS[i]} là gì?", "dap": prose(50 + i, 36)} for i in range(5)]}
             else:
                 keys = props["diem"]["properties"]
-                d = {"uu_diem": "ổn", "loi": ["x", "y"], "muc_yeu": [{"tieu_de": "## Mục bình cần xem trước", "vi_sao": "chung chung"}],
+                real = [l for l in task.split("\n") if len(l.split()) > 20 and l.endswith(".")]
+                d = {"tra_loi": [{"cau": str(i), "muc": "du", "trich": real[i].split(". ")[0] if self.honest else f"câu số {i} này nghe rất hợp lý nhưng không có"} for i in range(5)],
+                     "loi": ["x", "y"], "muc_yeu": [{"tieu_de": "## Mục bình cần xem trước", "vi_sao": "chung chung"}],
                      "loi_nang": [{"ma": "FABRICATED_LEGAL", "trich": "câu này không hề có trong bài viết"}], "diem": {k: 10 for k in keys}}
             text = json.dumps(d, ensure_ascii=False)
         return {"choices": [{"message": {"content": text}}]}
@@ -80,11 +85,43 @@ class WriterTest(unittest.TestCase):
         w = Writer(FakeLLM(), {**ROW, "cta": False}, POSTS, CAT, BUSINESS, lambda t: [])
         self.assertNotIn("zalo.me", w.write()["content"])
 
+    def judge(self, honest=True, **change):
+        self.w.llm.honest = honest
+        article = {**self.article, **change}
+        return judge.review(self.w.ask, article, [m["tieu_de"] for m in self.w.outline["muc"]], judge.reader_questions(self.w.ask, article))
+
     def test_judge_is_capped_and_ignores_unproven_critical(self):
-        rv, weak = judge.review(self.w.ask, self.article, [m["tieu_de"] for m in self.w.outline["muc"]])
-        self.assertEqual(rv["critical"], [])
+        rv, weak, missed = self.judge()
+        self.assertEqual((rv["critical"], missed), ([], []))
+        self.assertEqual(rv["scores"]["search_intent"], 9)
         self.assertLessEqual(rv["scores"]["eeat"], 8)
         self.assertEqual(weak, [(0, "chung chung")])
+        base = gate(self.article, offline=True)
+        self.assertTrue(gate(self.article, {**rv, "hash": base["hash"]}, offline=True)["passed"])
+
+    def test_invented_quotes_earn_nothing_and_block(self):
+        """Model cho điểm tối đa nhưng trích câu không có trong bài: coi như lạc đề, phải bị chặn."""
+        rv, _, missed = self.judge(honest=False)
+        self.assertEqual((rv["scores"]["search_intent"], len(missed)), (0, 5))
+        base = gate(self.article, offline=True)
+        r = gate(self.article, {**rv, "hash": base["hash"]}, offline=True)
+        self.assertFalse(r["passed"])
+        self.assertLess(r["score"], 75)
+
+    def test_cliche_text_is_capped(self):
+        fluff = "<p>Đây là trải nghiệm tuyệt vời, trọn vẹn và đáng nhớ mà bạn không thể bỏ qua cùng gia đình mình.</p>" * 12
+        rv, _, _ = self.judge(content=self.article["content"] + fluff)
+        self.assertLessEqual(rv["scores"]["content_quality"], 4)
+
+    def test_revision_asks_for_missing_answers(self):
+        asked = []
+        w = Writer(FakeLLM(), ROW, POSTS, CAT, BUSINESS, lambda t: [])
+        w.write()
+        w.section = lambda i, advice="": asked.append((i, advice)) or "Mới."
+        w.revise([(1, "khô."), (4, "lặp.")], ["Q1?", "Q2?", "Q3?"])
+        self.assertEqual([i for i, _ in asked], [1, 4])
+        self.assertIn("Q1?; Q3?", asked[0][1])
+        self.assertIn("Q2?", asked[1][1])
 
 
 class FactTest(unittest.TestCase):
@@ -101,6 +138,24 @@ class FactTest(unittest.TestCase):
     def test_markup_and_links_from_model_are_removed(self):
         self.assertEqual(clean("## Đề mục\n**Đậm** và [chữ](https://x.vn) 😀"), "Đậm và chữ")
         self.assertEqual(to_html("Mở <b>\n- một\n- hai\nCuối"), "<p>Mở &lt;b&gt;</p>\n<ul><li>một</li><li>hai</li></ul>\n<p>Cuối</p>")
+
+
+class SaveTest(unittest.TestCase):
+    def test_lost_connection_does_not_create_two_drafts(self):
+        article = {"title": "T", "slug": "t", "content": "", "meta_description": "", "category_ids": [], "focus_keyword": "", "seo_title": ""}
+        calls = []
+
+        def api(path, data=None, **k):
+            calls.append("ghi" if data else "xem")
+            if data:
+                raise RuntimeError("mất kết nối")
+            return [{"id": 7, "title": {"raw": "T"}}], {}
+        old, site.api = site.api, api
+        try:
+            self.assertEqual(site.save_draft(article), 7)
+        finally:
+            site.api = old
+        self.assertEqual(calls, ["ghi", "xem"])
 
 
 class PickTest(unittest.TestCase):
