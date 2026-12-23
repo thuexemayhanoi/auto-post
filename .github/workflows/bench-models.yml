@@ -1,0 +1,27 @@
+name: So sánh model
+on:
+  push:
+    paths: ["bench/**", ".github/workflows/bench-models.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: qwen4b, repo: unsloth/Qwen3.5-4B-GGUF, file: Qwen3.5-4B-Q4_K_M.gguf}
+          - {name: qwen9b, repo: unsloth/Qwen3.5-9B-GGUF, file: Qwen3.5-9B-Q4_K_M.gguf}
+          - {name: gemma4b, repo: unsloth/gemma-4-E4B-it-GGUF, file: gemma-4-E4B-it-Q4_K_M.gguf}
+          - {name: gemma12b, repo: google/gemma-4-12B-it-qat-q4_0-gguf, file: gemma-4-12b-it-qat-q4_0.gguf}
+          - {name: llama8b, repo: bartowski/Meta-Llama-3.1-8B-Instruct-GGUF, file: Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf}
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: nproc && free -g && lscpu | grep 'Model name'
+      - run: pip install -q llama-cpp-python==0.3.38
+      - run: curl -sfL --retry 3 -o ${{ matrix.name }}.gguf https://huggingface.co/${{ matrix.repo }}/resolve/main/${{ matrix.file }}
+      - run: python3 bench/bench.py ${{ matrix.name }}.gguf
