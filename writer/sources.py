@@ -25,8 +25,9 @@ def _get(path):
         time.sleep(wait)
 
 
-def _text(page):
+def text_of(page):
     """Chữ trong các đoạn văn, bỏ bảng, chú thích và phần nguồn cuối trang."""
+    page = page[page.find('id="mw-content-text"') + 1:]
     page = CUT.sub("", page)
     out = []
     for tag, body in re.findall(r"<(p|li|h2|h3)\b[^>]*>([\s\S]*?)</\1>", page):
@@ -37,17 +38,23 @@ def _text(page):
     return "\n".join(out)
 
 
-def wiki(titles, limit=4, size=1800):
+def wiki(titles, limit=3, size=1500):
     """Mở thẳng trang theo tên. Không có trang hoặc là trang định hướng thì bỏ, không lấy bừa."""
     out = []
-    for title in titles:
-        title = re.sub(r"[_\s]+", " ", title).strip()
-        if not title or title in [o["title"] for o in out]:
-            continue
-        text = _text(_get("/api/rest_v1/page/html/" + urllib.parse.quote(title.replace(" ", "_"), safe="")))
-        if len(text) > 200 and not re.search(r"có thể (?:chỉ|là|đề cập|nói)[^.]{0,40}(?:sau|:)", text[:200]):
-            out.append({"title": title, "url": f"{HOST}/wiki/{urllib.parse.quote(title.replace(' ', '_'))}",
-                        "text": text[:size].rsplit(".", 1)[0] + "."})
+    for title in dict.fromkeys(re.sub(r"[_\s]+", " ", t).strip() for t in titles):
+        for name in (title, title + " (tỉnh)"):
+            path = "/wiki/" + urllib.parse.quote(name.replace(" ", "_"))
+            page = _get(path) if name.strip() else ""
+            if 'id="disambig' in page or "Trang_định_hướng" in page or "disambigbox" in page:
+                continue  # thử tên có đuôi (tỉnh)
+            text = text_of(page)
+            if len(text) > 200:
+                out.append({"title": title, "url": HOST + path, "text": cut(text, size)})
+            break
         if len(out) == limit:
             break
     return out
+
+
+def cut(text, size):
+    return text if len(text) <= size else text[:size].rsplit(".", 1)[0] + "."

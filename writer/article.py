@@ -10,17 +10,23 @@ import re
 from writer.site import fold
 
 HUB = "https://thuexemaynguyentu.com/bo-suu-tap/bang-gia/"
-MIN_WORDS, GOAL_WORDS = 1550, 1800
-RULES = """Bạn là biên tập viên tiếng Việt nhiều năm của một cửa hàng cho thuê xe máy ở Hà Nội. Bạn viết cho người sắp tự chạy xe máy đi thật.
+MIN_WORDS, SECTIONS = 1500, 7
+FILLER = re.compile(r"đảm bảo|trong suốt|hạn chế tối đa|tối ưu|giúp (?:bạn|cho|giữ|xe|người)|việc \w+ \w+[^.]{0,40} giúp|phù hợp với|đóng vai trò", re.I)
+RULES = """Bạn là biên tập viên tiếng Việt nhiều năm của một cửa hàng cho thuê xe máy ở Hà Nội. Bạn viết cho người sắp tự chạy xe máy đi chơi, không phải người chở hàng thuê.
 CÁCH VIẾT
-- Câu đủ ý, nối mạch với nhau, giọng bình thường như người có kinh nghiệm nói chuyện. Không viết câu cụt.
-- Nói cụ thể: làm gì, lúc nào, vì sao. Mỗi mục phải có ít nhất một việc người đọc làm theo được ngay.
-- Không khen chung chung (tuyệt vời, lý tưởng, không thể bỏ qua, trải nghiệm đáng nhớ). Không kết mục bằng câu ví von, triết lý hay lời chúc.
-- Không mở đầu kiểu "Khi nói đến", "Trong hành trình", "Hãy cùng tìm hiểu".
+- Mỗi câu phải cho người đọc biết thêm một điều: làm gì, lúc nào, ở đâu, vì sao. Câu nào bỏ đi mà bài không mất gì thì đừng viết.
+- Câu đủ chủ ngữ vị ngữ, nối mạch, giọng bình thường. Gọi người đọc là "bạn", nhưng không mở câu nào cũng bằng "Bạn nên", "Bạn cần", "Hãy".
+- CẤM dùng: đảm bảo, giúp bạn, giúp cho, trong suốt, hạn chế tối đa, tối ưu, đóng vai trò, phù hợp với, việc sử dụng, tuyệt vời, lý tưởng, trải nghiệm, trọn vẹn.
+- Không kết mục bằng câu tổng kết, ví von hay lời chúc. Không lặp lại ý đã nói ở mục khác.
 SỰ THẬT
-- Số liệu, năm, khoảng cách, tên người, tên quán, tên đường chỉ được lấy từ TƯ LIỆU. Không có thì nói chung hoặc khuyên người đọc hỏi tại chỗ.
-- Không tự nhận đã đi hay đã thử, không kể chuyện khách, không bịa đánh giá.
-- Không nhắc giá thuê xe, số điện thoại, đường link, điều luật hay mức phạt. Hệ thống tự chèn phần đó."""
+- Số liệu, thời hạn, khoảng cách, tên người, tên quán, tên đường chỉ được lấy từ TƯ LIỆU. Không có thì khuyên người đọc hỏi hoặc xem ở đâu, đừng đoán.
+- Dùng ý trong TƯ LIỆU nhưng viết bằng lời khác, không chép nguyên câu.
+- Không tự nhận đã đi hay đã thử, không kể chuyện khách.
+- Không nhắc giá thuê xe, số điện thoại, đường link, điều luật hay mức phạt: hệ thống tự chèn. Xe người đọc đi là xe số hoặc tay ga phổ thông.
+VÍ DỤ GIỌNG VĂN CẦN CÓ
+"Cốp tay ga nhìn rộng nhưng đáy cong, nên hộp vuông hay bị kênh. Đặt áo mưa xuống trước rồi mới để hộp lên trên, hộp sẽ nằm yên hơn. Đi được chừng mươi cây số thì tấp vào mở ra xem một lần, vì đồ thường xô ngay trong đoạn đầu chứ không phải cuối đường."
+"Hỏi người bán đúng hai điều: bánh làm hôm nào và để ngoài được mấy hôm. Nếu họ trả lời lưng chừng thì mua ít thôi, ăn thử trước đã."
+"""
 
 obj = lambda **p: {"type": "object", "properties": p, "required": list(p)}
 arr = lambda item, lo, hi: {"type": "array", "items": item, "minItems": lo, "maxItems": hi}
@@ -33,8 +39,8 @@ def words(text):
 
 # ---------- kiểm số liệu ----------
 
-UNIT = r"(?:đồng|đ\b|vnđ|nghìn|ngàn|triệu|tỷ|km|cây số|%|phần trăm|°C|độ C|mét|m\b|ha\b|kg|gram|g\b|lít|cc\b|năm tuổi|thế kỷ|người|hộ)"
-FACT = re.compile(rf"(\d[\d.,]*)(?:\s*[-–]\s*(\d[\d.,]*))?\s*{UNIT}|\b(1[0-9]{{3}}|20\d{{2}})\b|(?:nghị định|thông tư|quyết định|điều|luật)\s*(?:số\s*)?(\d+)|\b(0\d{{8,10}})\b", re.I)
+UNIT = r"(?:đồng|đ|vnđ|nghìn|ngàn|triệu|tỷ|km|cây số|%|phần trăm|°C|độ C|mét|m|ha|kg|gram|g|lít|cc|năm tuổi|thế kỷ|người|hộ|ngày|đêm|tuần|tháng|năm|giờ|tiếng|phút)(?!\w)"
+FACT = re.compile(rf"(\d[\d.,]*)(?:\s*(?:[-–]|đến|tới)\s*(\d[\d.,]*))?\s*{UNIT}|\b(1[0-9]{{3}}|20\d{{2}})\b|(?:nghị định|thông tư|quyết định|điều|luật)\s*(?:số\s*)?(\d+)|\b(0\d{{8,10}})\b", re.I)
 
 
 def strange_facts(text, allowed):
@@ -53,6 +59,22 @@ def drop_strange(text, allowed):
             if strange_facts(s, allowed):
                 gone += 1
             else:
+                keep.append(s)
+        out.append(" ".join(keep))
+    return "\n".join(out), gone
+
+
+def drop_copied(text, source, size=9):
+    """Bỏ câu chép nguyên từ `size` từ liền nhau trong tư liệu. Trả về (văn bản, số câu đã bỏ)."""
+    src = f" {fold(source)} "
+    gone, out = 0, []
+    for line in text.split("\n"):
+        keep = []
+        for s in re.split(r"(?<=[.!?])\s+(?=[A-ZÀ-ỸĐ\"“])", line):
+            w = fold(s).split()
+            copied = any(f" {' '.join(w[i:i + size])} " in src for i in range(len(w) - size + 1))
+            gone += copied
+            if not copied:
                 keep.append(s)
         out.append(" ".join(keep))
     return "\n".join(out), gone
@@ -92,8 +114,10 @@ def fit(options, low, high, must):
 
 
 class Writer:
-    def __init__(self, llm, row, posts, cat, business, wiki):
-        self.llm, self.row, self.posts, self.cat, self.business, self.wiki = llm, row, posts, cat, business, wiki
+    def __init__(self, llm, row, posts, cat, business, wiki, read=lambda post, row: ""):
+        """posts: bài trên web gần chủ đề; read: hàm lấy nội dung một bài; wiki: hàm mở trang Wikipedia."""
+        self.llm, self.row, self.near, self.cat, self.business, self.wiki, self.read = llm, row, posts, cat, business, wiki, read
+        self.posts = []
         self.dropped = 0
         self.sources = []
 
@@ -118,31 +142,54 @@ class Writer:
 
     def brief(self):
         r = self.row
-        place = r["province"] + (f" (trước 1/7/2025 là {r['old_name']})" if r["old_name"] and r["old_name"] != r["province"] else "")
-        lines = [f"Tiêu đề: {r['title']}", f"Từ khóa chính: {r['keyword']}", f"Góc viết riêng: {r['angle']}", f"Chuyên mục: {r['silo']}"]
+        place = r["province"] + (f" (trước 1/7/2025 là {r['old_name']}; trong bài gọi là {r['old_name']} như tiêu đề)" if r["old_name"] and r["old_name"] != r["province"] else "")
+        angle = re.sub(r"[;,]?\s*(?:nguồn|kinh nghiệm tiệm)[^;]*", "", r["angle"]).strip("; ")
+        lines = [f"Tiêu đề: {r['title']}", f"Từ khóa chính: {r['keyword']}", f"Góc viết riêng: {angle or r['title']}", f"Chuyên mục: {r['silo']}"]
         return "\n".join(lines + ([f"Địa phương: {place}"] if place else []))
 
     def research(self):
         self.system = RULES
-        t = self.ask_json(f"{self.brief()}\n\nĐể viết bài này cần tra cứu. Nêu tên 6 trang Wikipedia tiếng Việt có khả năng tồn tại và sát chủ đề nhất: món ăn, địa danh, di tích, loại xe... Mỗi tên ngắn đúng như tên trang, không ghép nhiều ý.",
-                          200, schema=obj(trang=arr(STR, 4, 6)), heat=0.2)
+        titles = "\n".join(f"{i}. {p['title']}" for i, p in enumerate(self.near, 1))
+        t = self.ask_json(f"""{self.brief()}
+
+BÀI ĐÃ CÓ TRÊN WEB
+{titles}
+
+Tìm tư liệu cho bài mới.
+- bai: số thứ tự của tối đa 4 bài ở trên thật sự có ích cho người đọc bài mới, có ích nhất đứng đầu. Không có bài nào thì để trống.
+- trang: 6 trang Wikipedia tiếng Việt cần mở. Bắt buộc có từng món ăn, địa danh, di tích, loài vật nêu trong tiêu đề. Mỗi tên ngắn đúng như tên trang, không ghép nhiều ý.""",
+                          260, obj(bai=arr({"type": "integer"}, 0, 4), trang=arr(STR, 3, 6)), heat=0.2)
+        self.posts = [self.near[i - 1] for i in dict.fromkeys(t["bai"]) if 1 <= i <= len(self.near)]
         self.sources = self.wiki(t["trang"])
-        docs = "\n\n".join(f"[{s['title']}]\n{s['text']}" for s in self.sources) or "(không tìm được tư liệu: viết theo lẽ thường, không nêu số liệu)"
-        near = "\n".join(f"- {p['title']}: {p['text']}" for p in self.posts)
-        self.system = f"{RULES}\n\nTƯ LIỆU\n{docs}" + (f"\n\nBÀI ĐÃ CÓ TRÊN WEB (đừng viết lại)\n{near}" if near else "")
-        self.allowed = f"{docs}\n{self.brief()}"
+        places = [fold(x) for x in (self.row["entity"], self.row["old_name"], self.row["keyword"]) if x]
+        docs = [f"[{s['title']}]\n{s['text']}" for s in self.sources]
+        for p in self.posts[:3]:
+            text = self.read(p, self.row)
+            if not any(x in fold(p["title"]) for x in places):
+                text, _ = drop_strange(text, "")  # bài nói nơi khác: số liệu của nó không dùng được ở đây
+            if text.strip():
+                docs.append(f"[Bài của cửa hàng: {p['title']}]\n{text}")
+        self.docs = "\n\n".join(docs)
+        self.system = f"{RULES}\nTƯ LIỆU\n{self.docs or '(không có: viết theo lẽ thường, không nêu số liệu)'}"
+        self.allowed = f"{self.docs}\n{self.brief()}"
+
+    def tidy(self, text):
+        """Bỏ câu có số liệu lạ và câu chép nguyên từ tư liệu."""
+        text, a = drop_strange(text, self.allowed)
+        text, b = drop_copied(text, f"{self.docs}\n{RULES}")
+        self.dropped += a + b
+        return re.sub(r"\n{3,}", "\n\n", text).strip()
 
     def plan(self):
-        k = self.row["keyword"]
         section = obj(tieu_de=STR, y=arr(STR, 3, 3), dang={"type": "string", "enum": ["doan", "danh_sach"]})
         self.outline = self.ask_json(f"""{self.brief()}
 
-Lập dàn ý cho bài khoảng {GOAL_WORDS} từ.
-- y_dinh: người gõ từ khóa này muốn biết điều gì, một câu.
-- muc: 8 mục, tiêu đề mỗi mục 4–12 từ, cụ thể, không đánh số, không trùng ý nhau, xếp theo thứ tự người đọc cần. Mục đầu trả lời đúng điều người đọc hỏi. Ít nhất 2 mục nói chuyện đi xe máy theo góc viết riêng. Không có mục mở bài, kết luận hay hỏi đáp.
-- y: 3 ý cụ thể cho mục đó, mỗi ý dưới 12 từ.
-- dang: danh_sach cho 2 mục hợp liệt kê, còn lại doan.""",
-                                      1500, schema=obj(y_dinh=STR, muc=arr(section, 8, 8)), heat=0.4)
+Lập dàn ý cho bài.
+- y_dinh: người gõ từ khóa này rồi mở bài này muốn biết điều gì, một câu.
+- muc: {SECTIONS} mục theo thứ tự người đọc cần. Mục đầu trả lời đúng điều người đọc hỏi. Mỗi mục một chuyện riêng, không mục nào nói lại chuyện của mục khác. Ít nhất 2 mục theo góc viết riêng. Tiêu đề 4–12 từ, cụ thể, không đánh số. Không có mục mở bài, kết luận, hỏi đáp hay chọn xe thuê.
+- y: 3 ý cho mục đó, mỗi ý dưới 14 từ, là một điều làm được hoặc một sự thật lấy từ TƯ LIỆU, không phải lời khuyên chung.
+- dang: danh_sach cho nhiều nhất 2 mục hợp liệt kê, còn lại doan.""",
+                                      1500, obj(y_dinh=STR, muc=arr(section, SECTIONS, SECTIONS)), heat=0.4)
         plan = "\n".join(f"{i}. {m['tieu_de']}: {'; '.join(m['y'])}" for i, m in enumerate(self.outline["muc"], 1))
         self.context = f"{self.brief()}\nNgười đọc muốn: {self.outline['y_dinh']}\nDàn ý cả bài:\n{plan}\n\n"
 
@@ -155,10 +202,10 @@ Lập dàn ý cho bài khoảng {GOAL_WORDS} từ.
 - seo_title: 4 phương án, mỗi phương án 52–62 ký tự, có nguyên cụm "{k}" ở gần đầu, đúng nội dung, không giật tít.
 - meta: 4 phương án, mỗi phương án 140–155 ký tự, có nguyên cụm "{k}", nói bài giúp được gì và mời xem.
 - tra_loi: một đoạn 50–75 từ, câu đầu mở bằng "{k[0].upper() + k[1:]}", trả lời thẳng điều người đọc muốn biết.""",
-                              900, schema=obj(seo_title=arr(STR, 4, 4), meta=arr(STR, 4, 4), tra_loi=STR))
+                              900, obj(seo_title=arr(STR, 4, 4), meta=arr(STR, 4, 4), tra_loi=STR))
             title = title or fit(d["seo_title"], 50, 66, k)
             meta = meta or fit(d["meta"], 135, 160, k)
-            answer, gone = drop_strange(clean(d["tra_loi"]).replace("\n", " "), self.allowed)
+            answer = self.tidy(clean(d["tra_loi"]).replace("\n", " "))
             if title and meta and 30 <= words(answer) <= 88 and fold(k) in fold(answer):
                 break
         if not title:
@@ -167,32 +214,33 @@ Lập dàn ý cho bài khoảng {GOAL_WORDS} từ.
 
     def section(self, i, advice=""):
         m = self.outline["muc"][i]
-        form = ("Mở bằng một đoạn ngắn, rồi 4–6 dòng bắt đầu bằng \"- \", mỗi dòng một câu trọn ý, rồi một đoạn giải thích thêm."
-                if m["dang"] == "danh_sach" else "Viết 2–3 đoạn văn, mỗi đoạn 60–100 từ.")
+        form = ("Mở bằng một câu, rồi 4–6 dòng bắt đầu bằng \"- \", mỗi dòng một hai câu trọn ý nói rõ làm gì và vì sao."
+                if m["dang"] == "danh_sach" else "Viết 2–3 đoạn văn, mỗi đoạn 50–90 từ.")
         text = self.ask(self.context + f"""Viết mục {i + 1}: "{m['tieu_de']}".
 Các ý phải có: {'; '.join(m['y'])}.
-{form} Tổng khoảng 200 từ. Các đoạn cách nhau một dòng trống. Không ghi lại tiêu đề, không nói sang mục khác.{advice}""", 520)
+{form} Tổng khoảng 190 từ. Các đoạn cách nhau một dòng trống. Không ghi lại tiêu đề, không nói sang mục khác.{advice}""", 520)
         text = re.sub(r"[^.!?:\"”)\n]+$", "", text)  # câu cuối bị cắt vì hết lượt
-        text, gone = drop_strange(text, self.allowed)
-        self.dropped += gone
-        return text
+        return self.tidy(text)
 
     def faq(self):
         item = obj(hoi=STR, dap=STR)
         d = self.ask_json(self.context + "Viết 5 câu hỏi người đọc hay hỏi thêm mà bài chưa nói kỹ, câu hỏi ngắn và tự nhiên. Mỗi câu trả lời 30–50 từ, trả lời ngay ở câu đầu.",
-                          900, schema=obj(hoi_dap=arr(item, 5, 5)))
+                          900, obj(hoi_dap=arr(item, 5, 5)))
         out = []
         for q in d["hoi_dap"]:
-            a, gone = drop_strange(clean(q["dap"]).replace("\n", " "), self.allowed)
-            self.dropped += gone
+            a = self.tidy(clean(q["dap"]).replace("\n", " "))
             if words(a) >= 12:
                 out.append((clean(q["hoi"]).rstrip("?. ") + "?", a))
         return out
 
     def ride_note(self):
-        """Câu gợi ý xe riêng cho bài này, để đoạn thuê xe không giống nhau giữa các bài."""
-        t, _ = drop_strange(self.ask(self.context + "Viết đúng 2 câu, tổng 30–45 từ: chuyến này nên chọn xe số hay tay ga và vì sao, cần dặn cửa hàng điều gì khi nhận xe. Không nêu giá.", 110), self.allowed)
-        return " ".join(re.split(r"(?<=[.!?])\s+", t.replace("\n", " "))[:2])
+        """Nên thuê xe số hay tay ga cho chuyến này, viết riêng từng bài để đoạn thuê xe không giống nhau."""
+        d = self.ask_json(self.context + """Người đọc chưa có xe và sẽ thuê ở Hà Nội cho chuyến này.
+- xe: xe_so hoặc tay_ga, loại hợp hơn.
+- vi_sao: 2 câu, tổng 30–45 từ, vì sao loại đó hợp với chuyến này và nên thử hay xem gì trên xe lúc nhận. Không nêu giá, không nói về hàng quán ở nơi đến.""",
+                          160, obj(xe={"type": "string", "enum": ["xe_so", "tay_ga"]}, vi_sao=STR))
+        self.car = {"xe_so": "Honda Wave", "tay_ga": "Honda Vision"}[d["xe"]]
+        return self.tidy(clean(d["vi_sao"]).replace("\n", " "))
 
     # ---------- ghép bài ----------
 
@@ -203,11 +251,12 @@ Các ý phải có: {'; '.join(m['y'])}.
         zalo = f'<a href="https://zalo.me/{phone}">Zalo {phone[:4]} {phone[4:7]} {phone[7:]}</a>'
         hub = lambda t: f'<a href="{HUB}">{t}</a>'
         n = int(re.sub(r"\D", "", self.row["id"]) or 0)
+        car = self.car
         ends = [
-            f"Honda Vision thuê {price['Honda Vision']}, Honda Wave {price['Honda Wave']}, mẫu khác xem ở {hub('bảng giá thuê xe máy')}. Nhắn {zalo} để hỏi xe còn trống.",
-            f"Giá tham khảo của Honda Wave là {price['Honda Wave']}, các dòng còn lại có trong {hub('bảng giá xe máy cho thuê')}. Muốn hỏi xe trống ngày bạn đi thì nhắn {zalo}.",
-            f"Cửa hàng ở 112 Nguyễn Văn Cừ, Long Biên, mở 9:00–21:00. Honda Vision {price['Honda Vision']}, giá từng mẫu nằm ở {hub('bảng giá thuê xe theo ngày')}; nhắn {zalo} trước khi qua.",
-            f"Xem {hub('bảng giá thuê xe máy Hà Nội')} trước rồi nhắn {zalo} báo ngày đi. Honda Wave đang có giá tham khảo {price['Honda Wave']}.",
+            f"{car} thuê {price[car]}, mẫu khác xem ở {hub('bảng giá thuê xe máy')}. Nhắn {zalo} để hỏi xe còn trống.",
+            f"Giá tham khảo của {car} là {price[car]}, các dòng còn lại có trong {hub('bảng giá xe máy cho thuê')}. Muốn hỏi xe trống ngày bạn đi thì nhắn {zalo}.",
+            f"Cửa hàng ở 112 Nguyễn Văn Cừ, Long Biên, mở 9:00–21:00. {car} {price[car]}, giá từng mẫu nằm ở {hub('bảng giá thuê xe theo ngày')}; nhắn {zalo} trước khi qua.",
+            f"Xem {hub('bảng giá thuê xe máy Hà Nội')} trước rồi nhắn {zalo} báo ngày đi. {car} đang có giá tham khảo {price[car]}.",
         ]
         heads = ["Thuê xe cho chuyến này", "Chưa có xe thì thuê thế nào", "Chọn xe thuê ở Hà Nội", "Thuê xe trước khi đi"]
         return f"<h2>{heads[n % 4]}</h2>\n<p>{html.escape(self.note, quote=False)}</p>\n<p>{ends[n % 4]}</p>"
@@ -241,15 +290,26 @@ Các ý phải có: {'; '.join(m['y'])}.
                 "category_links": {str(self.cat["id"]): self.cat["url"]} if self.cat else {}}
 
     def write(self, log=lambda s: None):
-        self.research(); log(f"tư liệu: {len(self.sources)} trang")
+        self.research(); log(f"tư liệu: {len(self.sources)} trang Wikipedia, {len(self.posts)} bài trên web")
         self.plan(); log("dàn ý xong")
         self.head(); log("đầu bài xong")
         self.body = []
         for i in range(len(self.outline["muc"])):
             self.body.append(self.section(i)); log(f"mục {i + 1}/{len(self.outline['muc'])}: {words(self.body[-1])} từ")
         self.note = self.ride_note() if self.row["cta"] else ""
-        self.qa = self.faq(); log(f"hỏi đáp: {len(self.qa)} câu, bỏ {self.dropped} câu có số liệu lạ")
+        self.qa = self.faq(); log(f"hỏi đáp: {len(self.qa)} câu, đã bỏ {self.dropped} câu có số liệu lạ hoặc chép nguyên")
         return self.build()
+
+    def stale(self):
+        """Mục nhiều cụm đệm hoặc quá ngắn, đếm bằng code."""
+        out = []
+        for i, text in enumerate(self.body):
+            hits = sorted({h.lower() for h in FILLER.findall(text)})
+            if len(FILLER.findall(text)) >= 3:
+                out.append((i, f"nhiều cụm đệm ({', '.join(hits[:4])}), câu dài mà ít thông tin."))
+            elif words(text) < 90:
+                out.append((i, "quá ngắn, thiếu việc cụ thể."))
+        return out
 
     def revise(self, weak, missed=()):
         """Viết lại các mục bị chê, tối đa 3 mục mỗi vòng. Câu hỏi bài chưa trả lời được giao cho các mục đó."""

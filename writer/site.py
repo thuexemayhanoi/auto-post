@@ -2,6 +2,7 @@
 import base64
 import html
 import json
+import math
 import os
 import re
 import time
@@ -9,6 +10,7 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import Counter
 
 from wordpress.check_login import SITE, NoRedirect
 
@@ -69,21 +71,29 @@ def find_same(row, posts):
     return None
 
 
-def related(row, limit=6):
-    """Bài công khai đúng địa danh hoặc cùng chuyên mục, dùng làm link nội bộ và tư liệu."""
-    places = [fold(x) for x in (row["entity"], row["keyword"], row["old_name"], row["province"]) if x]
-    plain = lambda s: re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", s))).strip()
-    found = {}
-    queries = [{"search": q} for q in dict.fromkeys(filter(None, (row["entity"], row["old_name"], row["province"])))]
-    if row["category"]:
-        queries.append({"categories": row["category"]})
-    for q in queries:
-        for r in api("wp/v2/posts", per_page=20, _fields="id,link,slug,title,excerpt", **q)[0]:
-            p = {"title": plain(r["title"]["rendered"]), "url": r["link"], "text": plain(r["excerpt"]["rendered"])[:300]}
-            score = 3 * sum(x in fold(p["title"]) for x in places) + sum(x in fold(p["text"]) for x in places) + ("categories" in q)
-            if score and r["slug"] != row["slug"] and score > found.get(r["id"], (0,))[0]:
-                found[r["id"]] = (score, p)
-    return [p for _, p in sorted(found.values(), key=lambda x: -x[0])[:limit]]
+def nearby(row, posts, limit=15):
+    """Bài công khai có tiêu đề gần chủ đề nhất; từ càng hiếm càng nặng điểm."""
+    live = [(set(fold(p["title"]).split()), p) for p in posts if p["status"] == "publish" and p["slug"] != row["slug"]]
+    count = Counter(w for words, _ in live for w in words)
+    main = set(fold(" ".join((row["title"], row["keyword"], row["entity"], row["old_name"]))).split())
+    side = set(fold(re.sub(r"nguồn.*|kinh nghiệm|tiệm", "", row["angle"])).split()) - main
+    score = lambda words: sum(math.log(len(live) / count[w]) * (1 if w in main else 0.7) for w in words & (main | side)) / math.sqrt(len(words) + 4)
+    return [p for _, p in sorted(live, key=lambda x: -score(x[0]))[:limit]]
+
+
+def body(post, row, size=1600):
+    """Các phần sát chủ đề nhất trong một bài đã đăng, dạng chữ."""
+    r, _ = api(f"wp/v2/posts/{post['post_id']}", _fields="content")
+    blocks = re.split(r"(?=<h2)", r["content"]["rendered"])
+    plain = [re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", re.sub(r"</(?:h\d|p|li)>", ". ", b)))).replace(" .", ".").replace("..", ".").strip() for b in blocks]
+    want = set(fold(" ".join((row["title"], row["angle"]))).split())
+    order = sorted(range(len(plain)), key=lambda i: -len(want & set(fold(plain[i]).split())))
+    out, used = {}, 0
+    for i in order:
+        if used < size and len(plain[i]) > 80:
+            out[i] = plain[i][:size - used]
+            used += len(out[i])
+    return "\n".join(out[i].rsplit(".", 1)[0] + "." for i in sorted(out))
 
 
 def category(cid):

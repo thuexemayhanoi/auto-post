@@ -5,7 +5,7 @@ Model chấm phần đọc hiểu; code đặt trần cho những gì đếm đ�
 import json
 import re
 
-from writer.article import arr, obj, STR, words
+from writer.article import FILLER, STR, arr, obj, words
 from writer.site import fold
 
 MAX = {"title": 4, "meta": 4, "search_intent": 10, "content_quality": 10, "uniqueness": 4,
@@ -120,9 +120,12 @@ Chấm bài trên.
     intent = 9 * (hits[0] * 2 + sum(hits[1:])) / 6
 
     top = caps(article)
-    bad = len(CLICHE.findall(text)) / max(1, len(text.split())) * 1000
+    per = 1000 / max(1, len(text.split()))
+    bad, pad = len(CLICHE.findall(text)) * per, len(FILLER.findall(text)) * per
     twins = repeated(text)
-    top["content_quality"] = min(top["content_quality"], 4 if bad > 8 or twins > 0.3 else 6.5 if bad > 4 or twins > 0.12 else 9)
+    top["content_quality"] = min(top["content_quality"], 4 if bad > 8 or pad > 10 or twins > 0.3 else 6 if bad > 4 or pad > 5 or twins > 0.12 else 9)
+    if pad > 5:  # văn đệm: đọc nhiều mà ít thông tin, không thể coi là bài của người có nghề
+        top["eeat"], top["uniqueness"] = min(top["eeat"], 5.5), min(top["uniqueness"], 2)
     if intent < 4.5:  # lạc đề thì ý liên quan, độ hữu ích, title và meta cũng không còn đúng
         for k in ("content_quality", "semantic", "title", "meta", "eeat"):
             top[k] = min(top[k], MAX[k] / 2)
@@ -134,5 +137,5 @@ Chấm bài trên.
     order = [fold(h) for h in headings]
     weak = [(order.index(fold(w["tieu_de"].lstrip("# "))), w["vi_sao"]) for w in d["muc_yeu"] if fold(w["tieu_de"].lstrip("# ")) in order]
     missed = [q for q, h in zip(questions, hits) if h < 1]
-    notes = f"cliché {bad:.1f}/1000, lặp {twins:.0%}, trả lời {hits}; " + "; ".join(d["loi"])
+    notes = f"văn mẫu {bad:.1f}/1000, câu đệm {pad:.1f}/1000, lặp {twins:.0%}, trả lời {hits}; " + "; ".join(d["loi"])
     return {"reviewer": "model", "scores": got, "critical": critical, "notes": notes[:900]}, weak, missed

@@ -41,9 +41,9 @@ def codes(report):
     return sorted({i["code"] for i in report.get("critical") or []} | {i["code"] for i in report.get("errors") or []})
 
 
-def produce(row, model, business, log):
+def produce(row, model, business, posts, log):
     """Viết rồi chấm, tối đa 3 vòng. Trả về (bài, báo cáo cuối, lịch sử điểm)."""
-    w = Writer(model, row, site.related(row), site.category(row["category"]), business, sources.wiki)
+    w = Writer(model, row, site.nearby(row, posts), site.category(row["category"]), business, sources.wiki, site.body)
     article, history = w.write(log), []
     questions = judge.reader_questions(w.ask, article)
     for n in range(1, ROUNDS + 1):
@@ -56,7 +56,7 @@ def produce(row, model, business, log):
             return article, report, history, review
         if n < ROUNDS:
             short = sorted(range(len(w.body)), key=lambda i: words(w.body[i]))
-            weak = weak or [(short[0], "quá ngắn và chung chung.")]
+            weak = w.stale() + [x for x in weak if x[0] not in {i for i, _ in w.stale()}] or [(short[0], "ngắn và chung chung.")]
             article = w.revise(weak, missed)
     return article, report, history, review
 
@@ -87,16 +87,17 @@ def main():
             results.append({"id": row["id"], "trang_thai": "TRUNG", "wp_id": same["post_id"], "diem": "", "ly_do": "đã có trên web"})
             continue
         skip = site.find_same(row, posts) if a.viet_lai else None
-        index.write_text(json.dumps([p for p in posts if p is not skip], ensure_ascii=False), encoding="utf-8")
+        others = [p for p in posts if p is not skip]
+        index.write_text(json.dumps(others, ensure_ascii=False), encoding="utf-8")
         model = model or llm.load(a.model)
-        article, report, history, review = produce(row, model, business, log)
+        article, report, history, review = produce(row, model, business, others, log)
         done = {"id": row["id"], "trang_thai": "BI_CHAN", "wp_id": "", "diem": report["score"],
                 "ly_do": f"3 vòng: {history}; {', '.join(codes(report)) or 'dưới ngưỡng'}"}
         if report["passed"]:
             done.update(trang_thai="DAT", ly_do=f"vòng {len(history)}")
             if a.luu:
                 done.update(trang_thai="NHAP", wp_id=site.save_draft(article))
-                posts.append({"post_id": done["wp_id"], "slug": article["slug"], "title": article["title"], "url": "", **{k: article[k] for k in ("seo_title", "meta_description", "focus_keyword")}})
+                posts.append({"post_id": done["wp_id"], "slug": article["slug"], "title": article["title"], "url": "", "status": "draft", **{k: article[k] for k in ("seo_title", "meta_description", "focus_keyword")}})
         results.append(done)
         if a.in_bai:
             print(json.dumps({"seo_title": article["seo_title"], "meta": article["meta_description"], "cham": review}, ensure_ascii=False, indent=1))

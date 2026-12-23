@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 from writer import judge, matrix, site  # noqa: E402
-from writer.article import Writer, clean, drop_strange, strange_facts, to_html, words  # noqa: E402
+from writer.article import SECTIONS, Writer, clean, drop_copied, drop_strange, strange_facts, to_html, words  # noqa: E402
 from writer.run import gate  # noqa: E402
 
 BUSINESS = json.loads((ROOT / "gate/config.json").read_text(encoding="utf-8"))["business"]
@@ -17,7 +17,7 @@ ROW = {"id": "PBM-0001", "status": "TODO", "lang": "vi", "title": "Đổ xăng d
        "entity": "đổ xăng", "slug": "do-xang-doc-duong-khi-di-xe-may-xa", "category": 9, "region": "Miền Bắc", "province": "", "old_name": "",
        "silo": "Kinh nghiệm", "topic": "Đổ xăng", "angle": "", "note": "", "cta": True, "wp_id": ""}
 CAT = {"id": 9, "name": "Kinh nghiệm đi xe", "url": "https://thuexemaynguyentu.com/blog/kinh-nghiem/"}
-POSTS = [{"title": f"Bài liên quan số {n}", "url": f"https://thuexemaynguyentu.com/bai-{n}/", "text": ""} for n in "abc"]
+POSTS = [{"post_id": i, "status": "publish", "slug": f"bai-{n}", "title": f"Bài liên quan số {n}", "url": f"https://thuexemaynguyentu.com/bai-{n}/"} for i, n in enumerate("abc")]
 NOUNS = "bình cây kim van lốp ga dốc trạm quốc lộ đèo mưa sương chợ làng cầu bến phà núi rừng đồng ruộng xóm phố ngõ quán bếp mũ áo găng giày".split()
 
 
@@ -36,14 +36,14 @@ class FakeLLM:
         task = messages[-1]["content"]
         if not response_format:
             text = "\n\n".join(prose(FakeLLM.calls * 3 + j, 72) for j in range(3))
-            if "đúng 2 câu" in task:
-                text = "Chuyến này nên chọn xe số vì bình xăng dễ đoán và máy khỏe. Khi nhận xe hãy nhờ cửa hàng chỉ kim xăng."
         else:
             props = response_format["schema"]["properties"]
             if "trang" in props:
-                d = {"trang": ["Xăng"] * 4}
+                d = {"bai": [2, 1, 2, 99, 3], "trang": ["Xăng"] * 4}
+            elif "vi_sao" in props:
+                d = {"xe": "xe_so", "vi_sao": "Chuyến này nên chọn xe số vì bình xăng dễ đoán và máy khỏe. Khi nhận xe hãy nhờ người giao chỉ kim xăng."}
             elif "muc" in props:
-                d = {"y_dinh": "biết khi nào cần đổ", "muc": [{"tieu_de": f"Mục {NOUNS[i]} cần xem trước", "y": ["a", "b", "c"], "dang": "doan"} for i in range(8)]}
+                d = {"y_dinh": "biết khi nào cần đổ", "muc": [{"tieu_de": f"Mục {NOUNS[i]} cần xem trước", "y": ["a", "b", "c"], "dang": "doan"} for i in range(SECTIONS)]}
             elif "seo_title" in props:
                 d = {"seo_title": ["ngắn", "Đổ xăng dọc đường: khi nào nên dừng và xem gì trước"] * 2,
                      "meta": ["Đổ xăng dọc đường khi đi xe máy xa: cách canh bình, chọn cây xăng, việc cần xem trước khi đi và lúc nào nên dừng sớm. Xem ngay để chủ động."] * 4,
@@ -66,7 +66,7 @@ class WriterTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.w = Writer(FakeLLM(), ROW, POSTS, CAT, BUSINESS,
-                       lambda t: [{"title": "Kim", "url": "https://vi.wikipedia.org/wiki/Kim", "text": "Kim loại."}])
+                       lambda t: [{"title": "Kim", "url": "https://vi.wikipedia.org/wiki/Kim", "text": "Kim loại."}], lambda post, row: "Đèo dài 45 km. Buộc đồ thấp cho dễ lái.")
         cls.article = cls.w.write()
 
     def test_article_passes_the_php_gate(self):
@@ -80,6 +80,22 @@ class WriterTest(unittest.TestCase):
 
     def test_title_and_slug_come_from_matrix(self):
         self.assertEqual((self.article["title"], self.article["slug"]), (ROW["title"], ROW["slug"]))
+
+    def test_model_picks_related_posts_and_other_places_lose_numbers(self):
+        self.assertEqual([p["slug"] for p in self.w.posts], ["bai-b", "bai-a", "bai-c"])
+        self.assertIn("Buộc đồ thấp cho dễ lái.", self.w.docs)
+        self.assertNotIn("45 km", self.w.docs)
+
+    def test_price_matches_recommended_bike(self):
+        self.assertIn("Honda Wave", self.article["content"])
+        self.assertNotIn("Honda Vision", self.article["content"])
+
+    def test_padded_sections_are_flagged(self):
+        w = Writer(FakeLLM(), ROW, POSTS, CAT, BUSINESS, lambda t: [])
+        w.write()
+        self.assertEqual(w.stale(), [])
+        w.body[2] += " Việc này giúp bạn đảm bảo an toàn trong suốt hành trình."
+        self.assertEqual([i for i, _ in w.stale()], [2])
 
     def test_no_rental_paragraph_when_matrix_says_no(self):
         w = Writer(FakeLLM(), {**ROW, "cta": False}, POSTS, CAT, BUSINESS, lambda t: [])
@@ -131,6 +147,15 @@ class FactTest(unittest.TestCase):
         for bad in ("Đèo dài 35 km.", "Vé vào cửa 50.000đ.", "Mở cửa từ năm 1994.", "Theo Nghị định 100 thì được.", "Gọi 0912345678 nhé."):
             self.assertTrue(strange_facts(bad, src), bad)
             self.assertEqual(drop_strange("Câu tốt. " + bad, src), ("Câu tốt.", 1), bad)
+
+    def test_invented_durations_and_ranges(self):
+        for bad in ("Bánh để được 3 đến 5 ngày.", "Nghỉ sau mỗi 2 tiếng.", "Khoảng 30% là đường xấu."):
+            self.assertTrue(strange_facts(bad, "Đèo dài 20 km."), bad)
+        self.assertEqual(strange_facts("Bánh để được 3 đến 5 ngày.", "dùng trong 3-5 ngày"), [])
+
+    def test_copied_sentences_are_dropped(self):
+        src = "Bánh gai là một loại bánh ngọt truyền thống của Việt Nam, màu đen."
+        self.assertEqual(drop_copied("Bánh gai là một loại bánh ngọt truyền thống của Việt Nam. Vỏ bánh màu đen.", src), ("Vỏ bánh màu đen.", 1))
 
     def test_harmless_numbers_stay(self):
         self.assertEqual(strange_facts("Buộc 2 dây, dừng 3 lần, kiểm tra 4 góc.", ""), [])
