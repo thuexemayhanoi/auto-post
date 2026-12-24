@@ -43,6 +43,7 @@ def load_rows(path):
             "note": d["Ghi chú QA"] or "",
             "cta": str(d["CTA thuê xe"] or "").startswith("Có"),
             "wp_id": plan["ID WordPress"] or "",
+            "gio_dang": plan["Giờ dự kiến (Việt Nam)"].strftime("%Y-%m-%dT%H:%M:%S") if plan["Giờ dự kiến (Việt Nam)"] else "",
         })
     return rows
 

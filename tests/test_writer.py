@@ -233,18 +233,19 @@ class FactTest(unittest.TestCase):
 
 
 class SaveTest(unittest.TestCase):
-    def test_lost_connection_does_not_create_two_drafts(self):
+    def test_lost_connection_does_not_create_two_posts(self):
         article = {"title": "T", "slug": "t", "content": "", "meta_description": "", "category_ids": [], "focus_keyword": "", "seo_title": ""}
         calls = []
 
         def api(path, data=None, **k):
             calls.append("ghi" if data else "xem")
+            self.assertEqual((data or k)["status"], "pending")
             if data:
                 raise RuntimeError("mất kết nối")
             return [{"id": 7, "title": {"raw": "T"}}], {}
         old, site.api = site.api, api
         try:
-            self.assertEqual(site.save_draft(article), 7)
+            self.assertEqual(site.save_pending(article), 7)
         finally:
             site.api = old
         self.assertEqual(calls, ["ghi", "xem"])
@@ -258,13 +259,13 @@ class PickTest(unittest.TestCase):
     def test_skips_done_law_and_english(self):
         ids = lambda ledger, **k: [r["id"] for r in matrix.pick(self.rows(), ledger, 5, **k)]
         self.assertEqual(ids({}), ["B", "E"])
-        self.assertEqual(ids({"B": {"trang_thai": "NHAP"}}), ["E"])
+        self.assertEqual(ids({"B": {"trang_thai": "CHO_DUYET"}}), ["E"])
         self.assertEqual(ids({}, only=["A", "C"]), [])
 
     def test_ledger_roundtrip(self):
         with tempfile.TemporaryDirectory() as d:
             led = {}
-            matrix.mark(led, "B", "NHAP", diem=88, wp_id=5, ly_do="vòng 1")
+            matrix.mark(led, "B", "CHO_DUYET", diem=88, wp_id=5, ly_do="vòng 1")
             matrix.save_ledger(f"{d}/so.csv", led)
             self.assertEqual(matrix.load_ledger(f"{d}/so.csv")["B"]["wp_id"], "5")
             self.assertEqual(matrix.load_ledger(f"{d}/khong-co.csv"), {})

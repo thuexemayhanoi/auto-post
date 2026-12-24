@@ -1,4 +1,4 @@
-"""Nói chuyện với WordPress qua REST. Chỉ tạo bài nháp mới, không sửa bài hay page đang có."""
+"""Nói chuyện với WordPress qua REST. Chỉ tạo bài mới ở trạng thái chờ duyệt, không sửa bài hay page đang có."""
 import base64
 import html
 import json
@@ -103,9 +103,9 @@ def category(cid):
     return {"id": r["id"], "name": html.unescape(r["name"]), "url": r["link"]}
 
 
-def save_draft(article):
-    """Lưu bài mới ở trạng thái nháp, kèm từ khóa, SEO title và meta."""
-    data = {"status": "draft", "title": article["title"], "slug": article["slug"], "content": article["content"],
+def save_pending(article):
+    """Lưu bài mới vào hàng chờ duyệt (pending), kèm từ khóa, SEO title và meta. Trạng thái này không bao giờ tự đăng."""
+    data = {"status": "pending", "title": article["title"], "slug": article["slug"], "content": article["content"],
             "excerpt": article["meta_description"], "categories": article["category_ids"],
             "meta": {"_yoast_wpseo_focuskw": article["focus_keyword"], "_yoast_wpseo_title": article["seo_title"],
                      "_yoast_wpseo_metadesc": article["meta_description"]}}
@@ -114,7 +114,7 @@ def save_draft(article):
             return api("wp/v2/posts", auth=True, data=data)[0]["id"]
         except RuntimeError:
             # Mất kết nối có thể xảy ra sau khi web đã lưu: hỏi lại trước khi gửi lần nữa.
-            rows, _ = api("wp/v2/posts", auth=True, context="edit", status="draft", per_page=20, _fields="id,title.raw")
+            rows, _ = api("wp/v2/posts", auth=True, context="edit", status="pending", per_page=20, _fields="id,title.raw")
             for r in rows:
                 if r["title"]["raw"] == article["title"]:
                     return r["id"]

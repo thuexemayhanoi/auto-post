@@ -1,4 +1,4 @@
-"""Viết các bài được giao, chấm qua cổng, đạt thì lưu nháp WordPress.
+"""Viết các bài được giao, chấm qua cổng, đạt thì lưu vào hàng chờ duyệt của WordPress.
 
 Chỉ chạy khi có lệnh, không có lịch tự chạy. Log công khai nên chỉ in ID bài, tiến độ và điểm,
 không in tiêu đề hay nội dung.
@@ -66,7 +66,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True)
     ap.add_argument("--bai", required=True, help="file JSON chứa danh sách dòng matrix")
-    ap.add_argument("--luu", action="store_true", help="đạt cổng thì lưu nháp lên WordPress")
+    ap.add_argument("--luu", action="store_true", help="đạt cổng thì lưu vào hàng chờ duyệt")
     ap.add_argument("--in-bai", action="store_true", help="in cả bài ra log; chỉ dùng cho chủ đề đã công khai")
     ap.add_argument("--viet-lai", action="store_true", help="bỏ qua bước tìm bài trùng, chỉ dùng khi chạy thử")
     a = ap.parse_args()
@@ -103,8 +103,8 @@ def main():
         if report["passed"]:
             done.update(trang_thai="DAT", ly_do=f"vòng {len(history)}")
             if a.luu:
-                done.update(trang_thai="NHAP", wp_id=site.save_draft(article))
-                posts.append({"post_id": done["wp_id"], "slug": article["slug"], "title": article["title"], "url": "", "status": "draft", **{k: article[k] for k in ("seo_title", "meta_description", "focus_keyword")}})
+                done.update(trang_thai="CHO_DUYET", wp_id=site.save_pending(article))
+                posts.append({"post_id": done["wp_id"], "slug": article["slug"], "title": article["title"], "url": "", "status": "pending", **{k: article[k] for k in ("seo_title", "meta_description", "focus_keyword")}})
         finish(done)
         if a.in_bai:
             print(json.dumps({"seo_title": article["seo_title"], "meta": article["meta_description"], "cham": review}, ensure_ascii=False, indent=1))

@@ -7,7 +7,7 @@ on:
         description: "Danh sách bài (JSON từ writer.queue). Để trống là chạy thử với bài mẫu"
         default: ""
       luu:
-        description: "Đạt cổng thì lưu nháp lên WordPress"
+        description: "Đạt cổng thì lưu vào hàng chờ duyệt của WordPress"
         type: boolean
         default: false
 permissions:
@@ -39,12 +39,17 @@ jobs:
     name: Bài thứ ${{ matrix.so }}
     steps:
       - uses: actions/checkout@v4
+      - name: Thử kết nối web trước, hỏng thì dừng sớm
+        run: python3 wordpress/check_login.py
+        env:
+          WP_USER: ${{ secrets.WP_USER }}
+          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
       - run: pip install -q llama-cpp-python==0.3.38
       - name: Tải model
         run: |
           curl -sfL --retry 3 -o "$RUNNER_TEMP/model.gguf" "$MODEL_URL"
           echo "$MODEL_SHA256  $RUNNER_TEMP/model.gguf" | sha256sum -c -
-      - name: Viết, chấm và lưu nháp
+      - name: Viết, chấm và lưu chờ duyệt
         env:
           WP_USER: ${{ secrets.WP_USER }}
           WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}

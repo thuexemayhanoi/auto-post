@@ -6,6 +6,7 @@ import base64
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -20,7 +21,17 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def main():
+def main(waits=(20, 40, 0)):
+    """Thử ba lần: thỉnh thoảng một máy GitHub không mở được kết nối tới web."""
+    for wait in waits:
+        error = login()
+        if not error or not error.startswith("Không kết nối được") or not wait:
+            return error
+        print(f"{error}, thử lại sau {wait} giây.", flush=True)
+        time.sleep(wait)
+
+
+def login():
     user, password = (os.environ.get(k, "").strip() for k in ("WP_USER", "WP_APP_PASSWORD"))
     for name, value in (("WP_USER", user), ("WP_APP_PASSWORD", password)):
         print(f"{name}: {'có' if value else 'KHÔNG THẤY'}")
